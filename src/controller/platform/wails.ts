@@ -5,7 +5,13 @@
  */
 
 import { Window } from '@wailsio/runtime';
-import { EVENT_CLOSE_REQUESTED, EVENT_FILES_DROPPED, EVENT_KEY, EVENT_MENU } from '@app/events.js';
+import {
+  EVENT_CLOSE_REQUESTED,
+  EVENT_FILES_DROPPED,
+  EVENT_KEY,
+  EVENT_MENU,
+  EVENT_PRESENTATION_LOST,
+} from '@app/events.js';
 import { createWailsBus, createWailsNative } from '@app/hosts/wails.js';
 import { createNativePlatform } from './native.js';
 import type { FileDragEvent, Platform } from './types.js';
@@ -120,6 +126,7 @@ export function createWailsPlatform(): Platform {
           stopDrops();
         };
       },
+      onPresentationLost: (handler) => bus.listen(EVENT_PRESENTATION_LOST, () => handler()),
       onCloseRequested: (handler) =>
         bus.listen(EVENT_CLOSE_REQUESTED, () => {
           void handler();

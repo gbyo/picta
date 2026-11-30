@@ -291,6 +291,24 @@ export async function handleOutputStopped(reason: OutputStopReason): Promise<voi
   }
 }
 
+/**
+ * The host already concealed and closed the output because it left its
+ * display. Stop everything behind it and say so; never re-target by itself.
+ */
+export async function handlePresentationLost(): Promise<void> {
+  const state = getState();
+  if (state.output.phase !== 'live') return;
+  const { platform, output } = rt();
+  attempt += 1;
+  setState({ lostDisplayHint: state.prefs.displayHint });
+  output.abandon();
+  await platform.presentation.close().catch(() => undefined);
+  fail(
+    'The output left its display',
+    'Output stopped. Check the display connection, then Go Live again.',
+  );
+}
+
 /** Switch the live Screen (or arm one while off air). Runtime only: never dirties the show. */
 export function selectScreen(screenId: string): void {
   const state = getState();

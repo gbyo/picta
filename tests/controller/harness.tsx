@@ -129,6 +129,8 @@ export interface TestPlatform extends Platform {
   emitPresentationKey(key: string): void;
   emitFileDrag: Parameters<Platform['events']['onFileDrag']>[0];
   requestClose(): Promise<void>;
+  /** The host reports that it closed the output window. */
+  presentationLost(): void;
 }
 
 export interface PlatformOptions {
@@ -145,6 +147,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
   let key: (key: string) => void = () => undefined;
   let drag: Parameters<Platform['events']['onFileDrag']>[0] = () => undefined;
   let close: () => Promise<void> = async () => undefined;
+  let lost: () => void = () => undefined;
   let output: FakeOutput | null = null;
   const mocks = {
     prepare: vi.fn(async (id: string) => displays.find((display) => display.id === id)!),
@@ -246,6 +249,10 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
         drag = handler;
         return () => undefined;
       },
+      onPresentationLost: async (handler) => {
+        lost = handler;
+        return () => undefined;
+      },
       onCloseRequested: async (handler) => {
         close = handler;
         return () => undefined;
@@ -255,6 +262,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     emitPresentationKey: (value) => key(value),
     emitFileDrag: (event) => drag(event),
     requestClose: () => close(),
+    presentationLost: () => lost(),
   };
   // Allow tests to change the topology mid-run.
   (platform as TestPlatform & { setDisplays(next: DisplayInfo[]): void }).setDisplays = (next) => {

@@ -135,6 +135,16 @@ describe('display changes', () => {
     expect(getState().output.phase).toBe('off');
   });
 
+  it('stops when the host reports the output window left its display', async () => {
+    app = await startApp();
+    await goLiveFromUi();
+    await act(async () => app!.platform.presentationLost());
+    await waitFor(() => expect(getState().output.phase).toBe('off'));
+    expect(app.platform.output.callsTo('abandon')).toHaveLength(1);
+    expect(app.platform.mocks.close).toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('The output left its display');
+  });
+
   it('handles the output reporting a lost display', async () => {
     app = await startApp();
     await goLiveFromUi();

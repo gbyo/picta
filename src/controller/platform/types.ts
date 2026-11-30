@@ -168,6 +168,11 @@ export interface Platform {
     onPresentationKey(handler: (key: string) => void): Promise<Unlisten>;
     /** OS file drags over the controller window. */
     onFileDrag(handler: (event: FileDragEvent) => void): Promise<Unlisten>;
+    /**
+     * The host closed the output because it left its display (unplugged,
+     * moved by the window system). Output must be treated as stopped.
+     */
+    onPresentationLost(handler: () => void): Promise<Unlisten>;
     /** The operator asked to close the controller window. */
     onCloseRequested(handler: () => Promise<void>): Promise<Unlisten>;
   };

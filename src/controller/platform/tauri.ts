@@ -61,6 +61,8 @@ export function createTauriPlatform(): Platform {
           else if (payload.type === 'drop') handler({ type: 'drop', paths: payload.paths });
           else handler({ type: 'leave' });
         }),
+      // Tauri never moves the output on its own; display polling covers loss.
+      onPresentationLost: async () => () => undefined,
       onCloseRequested: (handler) =>
         appWindow.onCloseRequested(async (event) => {
           event.preventDefault();

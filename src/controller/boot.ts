@@ -17,6 +17,7 @@ import {
   adoptRememberedDisplay,
   goLive,
   handleOutputStopped,
+  handlePresentationLost,
   identifyDisplays,
   refreshDisplays,
   requestStopOutput,
@@ -267,6 +268,7 @@ export async function boot(options: BootOptions = {}): Promise<() => void> {
     listen(platform.events.onMenu(handleMenu)),
     listen(platform.events.onPresentationKey(handlePresentationKey)),
     listen(platform.events.onFileDrag(handleFileDrag)),
+    listen(platform.events.onPresentationLost(() => void handlePresentationLost())),
     listen(platform.events.onCloseRequested(requestQuit)),
   ]);
 

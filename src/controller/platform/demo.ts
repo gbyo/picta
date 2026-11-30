@@ -272,6 +272,7 @@ export function createDemoPlatform(): Platform {
       onMenu: async () => () => undefined,
       onPresentationKey: async () => () => undefined,
       onFileDrag: async () => () => undefined,
+      onPresentationLost: async () => () => undefined,
       onCloseRequested: async () => () => undefined,
     },
   };
