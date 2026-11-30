@@ -78,6 +78,9 @@
   }
 }
 
+/* Height-aware layout: taller windows give the dock and live controls more room. */
+@custom-variant tall (@media (min-height: 860px));
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

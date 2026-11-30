@@ -201,7 +201,7 @@ export function displayDescription(display: DisplayInfo): string {
 export type ReadinessLevel = 'ok' | 'warn' | 'block' | 'info';
 
 export interface ReadinessItem {
-  id: 'display' | 'media' | 'team' | 'screen';
+  id: 'display' | 'media' | 'team' | 'screen' | 'lineup';
   level: ReadinessLevel;
   label: string;
   detail: string;

@@ -1,32 +1,19 @@
 import { useEffect } from 'react';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { usePicta } from './state/store';
 import { handleGlobalKey } from './shortcuts';
 import { TopBar } from './features/shell/top-bar';
-import { StatusBar } from './features/shell/status-bar';
 import { DialogHost } from './features/shell/dialog-host';
 import { CommandPalette } from './features/shell/command-palette';
 import { ShortcutsDialog } from './features/shell/shortcuts-dialog';
 import { DropOverlay } from './features/shell/drop-overlay';
 import { FailureBanner } from './features/shell/failure-banner';
-import { ProgramRail } from './features/program/program-rail';
+import { ProgramDock } from './features/program/program-dock';
 import { ConsoleWorkspace } from './features/console/console-workspace';
 import { MediaWorkspace } from './features/media/media-workspace';
 import { RosterWorkspace } from './features/roster/roster-workspace';
 import { ScreensWorkspace } from './features/screens/screens-workspace';
-
-const RAIL_KEY = 'picta.rail-width';
-
-function storedRailWidth(): number {
-  try {
-    const value = Number(localStorage.getItem(RAIL_KEY));
-    return Number.isFinite(value) && value >= 280 && value <= 560 ? value : 360;
-  } catch {
-    return 360;
-  }
-}
 
 function Workspace() {
   const mode = usePicta((state) => state.mode);
@@ -80,29 +67,10 @@ export function App() {
       <div className="flex h-full flex-col">
         <TopBar />
         <FailureBanner />
-        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-          <ResizablePanel
-            id="rail"
-            defaultSize={storedRailWidth()}
-            minSize={280}
-            maxSize={560}
-            groupResizeBehavior="preserve-pixel-size"
-            onResize={(size) => {
-              try {
-                localStorage.setItem(RAIL_KEY, String(Math.round(size.inPixels)));
-              } catch {
-                // Per-machine convenience only.
-              }
-            }}
-          >
-            <ProgramRail />
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel id="workspace" minSize={420}>
-            <Workspace />
-          </ResizablePanel>
-        </ResizablePanelGroup>
-        <StatusBar />
+        <ProgramDock />
+        <div className="min-h-0 flex-1">
+          <Workspace />
+        </div>
       </div>
       <DialogHost />
       <CommandPalette />

@@ -87,7 +87,7 @@ export function DisplayPicker() {
           <Button
             variant="ghost"
             className={cn(
-              'h-8 gap-2 px-2',
+              'h-8 gap-1.5 px-2',
               !selected && 'text-warn hover:text-warn',
               sameAsController && !locked && 'text-warn',
             )}
@@ -98,13 +98,8 @@ export function DisplayPicker() {
         }
       >
         {selected ? <Monitor className="size-4" /> : <MonitorOff className="size-4" />}
-        <span className="flex flex-col items-start leading-none">
-          <span className="text-[12px] font-medium">
-            {selected ? `Display ${selected.index}` : 'No display'}
-          </span>
-          <span className="mt-0.5 text-[11px] font-normal text-fg-faint tabular">
-            {selected ? `${selected.width}×${selected.height}` : 'Choose output'}
-          </span>
+        <span className="text-[12px] font-medium">
+          {selected ? `Display ${selected.index}` : 'No display'}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 gap-3 p-3">

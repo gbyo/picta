@@ -19,6 +19,7 @@ import {
   mediaPanel,
   outputThemeFor,
   programScreen,
+  readiness,
   screenById,
   scoreOf,
 } from '../state/derive.js';
@@ -109,6 +110,21 @@ export function invalidatePreflight(paths?: readonly string[]): void {
  * itself and never mark the output live.
  */
 let attempt = 0;
+
+/**
+ * The Go Live button. A blocking issue (no display, nothing playable) opens
+ * the readiness preflight instead of failing after the fact.
+ */
+export async function requestGoLive(): Promise<boolean> {
+  const state = getState();
+  if (state.output.phase !== 'off') return false;
+  if (readiness(state).some((item) => item.level === 'block')) {
+    setState({ readinessOpen: true });
+    return false;
+  }
+  setState({ readinessOpen: false });
+  return goLive();
+}
 
 export async function goLive(): Promise<boolean> {
   const state = getState();

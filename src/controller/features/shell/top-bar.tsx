@@ -30,6 +30,8 @@ import { mod } from '@/shortcuts';
 import { DisplayPicker } from './display-picker';
 import { MODES } from './modes';
 import { OutputControl } from './output-control';
+import { ActivityButton, UpdateButton } from './activity';
+import { ReadinessChip } from './readiness';
 
 function ShowMenu() {
   const title = usePicta((state) => showTitle(state.doc, state.pathStyle));
@@ -102,10 +104,7 @@ function ShowMenu() {
 function ModeSwitcher() {
   const mode = usePicta((state) => state.mode);
   return (
-    <nav
-      aria-label="Workspaces"
-      className="flex h-8 items-center gap-0.5 rounded-md bg-sunken/70 p-0.5"
-    >
+    <nav aria-label="Workspaces" className="flex h-full items-stretch gap-1">
       {MODES.map((item) => {
         const active = item.id === mode;
         return (
@@ -115,14 +114,13 @@ function ModeSwitcher() {
               aria-current={active ? 'page' : undefined}
               onClick={() => setMode(item.id)}
               className={cn(
-                'flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent',
+                'relative flex items-center px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset',
                 active
-                  ? 'bg-raised text-fg shadow-[0_0_0_1px_var(--line-strong)]'
+                  ? 'text-fg after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-fg'
                   : 'text-fg-muted hover:text-fg',
               )}
             >
-              <item.icon className="size-3.5" />
-              <span className="max-[900px]:hidden">{item.label}</span>
+              {item.label}
             </button>
           </Hint>
         );
@@ -151,22 +149,17 @@ function Mark() {
 }
 
 export function TopBar() {
-  const live = usePicta((state) => state.output.phase === 'live');
   return (
-    <header
-      className={cn(
-        'relative z-20 flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-3',
-        live && 'before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-live',
-      )}
-    >
+    <header className="relative z-20 flex h-11 shrink-0 items-center gap-3 border-b border-line bg-surface pl-3 pr-2">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className={cn('text-fg-muted', live && 'text-live')}>
+        <span className="text-fg-muted">
           <Mark />
         </span>
         <ShowMenu />
       </div>
       <ModeSwitcher />
-      <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+        <UpdateButton />
         <Hint label="Search commands, players and Layouts" keys={[mod, 'K']} side="bottom">
           <Button
             variant="ghost"
@@ -177,7 +170,9 @@ export function TopBar() {
             <Command />
           </Button>
         </Hint>
+        <ActivityButton />
         <DisplayPicker />
+        <ReadinessChip />
         <div className="mx-1 h-6 w-px bg-line" />
         <OutputControl />
       </div>

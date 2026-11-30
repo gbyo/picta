@@ -34,8 +34,16 @@ describe('taking output live', () => {
 
   it('refuses to start without a display and says why', async () => {
     app = await startApp({ selectTv: false });
-    expect(screen.getByRole('button', { name: 'Go Live' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '1 issue' })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Go Live' }));
+    expect(await screen.findByText("Can't go live yet")).toBeInTheDocument();
     expect(screen.getByText('No display chosen')).toBeInTheDocument();
+    expect(app.platform.mocks.prepare).not.toHaveBeenCalled();
+    expect(getState().output.phase).toBe('off');
+    // Choosing a display from the preflight clears the block.
+    await user.click(screen.getByRole('button', { name: /Display 2/ }));
+    expect(await screen.findByRole('button', { name: 'Ready' })).toBeInTheDocument();
   });
 
   it('closes the hidden window and stays OFF AIR when the Screen never mounts', async () => {

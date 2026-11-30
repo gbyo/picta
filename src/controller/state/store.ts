@@ -128,6 +128,10 @@ export interface PictaState {
   fileDrag: { paths: string[] } | null;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
+  /** The readiness popover; Go Live opens it when something blocks the start. */
+  readinessOpen: boolean;
+  /** Activity entries the operator has already seen in the activity popover. */
+  activitySeen: number;
   theme: 'dark' | 'light';
 
   activity: ActivityEntry[];
@@ -191,6 +195,8 @@ export function initialState(): PictaState {
     fileDrag: null,
     paletteOpen: false,
     shortcutsOpen: false,
+    readinessOpen: false,
+    activitySeen: 0,
     theme: 'dark',
     activity: [],
     update: null,

@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4 and 5 are done; Phase 3 has the open items below; Phases 6 to 10 have not started.
+Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4, 5 and 6 are done; Phase 3 has the open items below; Phases 7 to 10 are in progress.
 
 ## Done
 
@@ -41,11 +41,36 @@ Not verified: the GitHub workflows have never run (YAML only passes a prettier c
 - Interface names: Console → Game, Roster → Team, Screens → Layouts (labels only; code ids and the file's `screens` key are unchanged).
 - Not done in Phase 5: an editor for Quick Opponent short name or for choosing a full opponent team (the opponent's name and colour follow the scoreboard), editors for team logo/short name/opener/closer/intro order (Phase 8/9), and a visual check of the basketball panel in a real window.
 
-## Phases 6 to 10 (not started)
+## Phase 6: shell and Program Dock (done)
 
-6 shell redesign, 7 sport workflows and controllers, 8 starting lineup editor and runner (`.pictateam` v2, `.picta` v4 with migrations), 9 Media/Team/Layouts redesign, 10 polish (1280x720, visual QA, accessibility, performance). See the original brief and `phase-1-baseline.md` for the plan. Check in with the user at each phase boundary.
+- The Program rail, its resizable splitter and the bottom status bar are gone. The shell is a 44 px top bar, a Program Dock (104 px, 132 px on windows 860 px or taller via the `tall:` variant) and the workspace.
+- Top bar: Picta mark, show title with the unsaved dot (and "(unsaved changes)" in its accessible name), Game / Media / Team / Layouts, command palette, activity popover (history with a dot for unseen warnings), display picker, readiness chip, ON AIR/Go Live. A new release shows as a small dismissible button.
+- Program Dock (`features/program/program-dock.tsx`): PREVIEW/PROGRAM monitor with a thin red tally when live; Layout quick switches (first six, the rest under "More", number keys unchanged, context menu for Edit/Make Default); NOW and NEXT with thumbnails and a hold meter, previous/next, and a rundown popover with Go to and Show now. Off air the first slot reads FIRST. A Layout without a media panel says the rotation is held. While a cue covers the program the media slots are replaced by a violet cue block (title, kind, target, elapsed time, Previous / End / Next for lineups, and which sponsor the rotation is held at).
+- Readiness is a chip ("Ready" or "N issues") with a popover. Go Live with a blocking issue opens it as a preflight ("Can't go live yet") with inline display choices instead of a disabled button; warnings offer "Go Live Anyway".
+- Default window 1280x720; minimum is now 1024x600 (was 760x640). The dock and Game layout are not designed below 1024 px wide.
+- Real-window QA tooling: `tools/linux-dev/qa.sh` drives the production build under Xvfb in the Ubuntu 24.04 container (resize, keys, clicks, screenshots), and `tools/qa/fixtures.qa.ts` writes realistic volleyball and basketball shows, teams and a sponsor set with one missing file. Verified at 1280x720, 1366x768 and 1920x1080 (Xvfb only).
+
+## Phases 7 to 10 (in progress)
+
+7 Game workspace (volleyball and basketball controllers, stats, production cues, corrections), 8 starting lineup editor and runner, 9 Team / Media / Layouts / New Game, 10 polish and QA.
 
 ## How to run the Linux checks
+
+Real-window QA (Xvfb; not evidence for real X11, Wayland, GPUs or monitors):
+
+```bash
+docker build -t picta-qa - <<<'FROM picta-linux-dev
+RUN apt-get update && apt-get install -y xdotool x11-apps imagemagick x11-xserver-utils'
+PICTA_QA_DIR=$PWD/bin/qa npx vitest run --config tools/qa/vitest.qa.config.ts
+npm run build
+docker run -d --name picta-qa -v "$PWD":/src -v "$PWD/bin/qa":"$PWD/bin/qa" -v picta-go-cache:/root/go -w /src picta-qa sleep infinity
+docker exec picta-qa tools/linux-dev/qa.sh media "$PWD/bin/qa"
+docker exec picta-qa tools/linux-dev/qa.sh start "$PWD/bin/qa/Varsity Volleyball.picta"
+docker exec picta-qa tools/linux-dev/qa.sh size 1280 720
+docker exec picta-qa tools/linux-dev/qa.sh shot bin/qa/shots/game.png
+```
+
+Integration tests:
 
 ```bash
 docker build -t picta-linux-dev tools/linux-dev

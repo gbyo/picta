@@ -95,8 +95,9 @@ describe('media transport', () => {
     app = await startApp();
     await goLiveFromUi();
     const transport = screen.getByRole('region', { name: 'Media transport' });
-    expect(within(transport).getByText('one.png', { selector: 'p' })).toBeInTheDocument();
-    expect(within(transport).getByText('Next: two.png')).toBeInTheDocument();
+    expect(within(transport).getByText('NOW').parentElement).toHaveTextContent('one');
+    expect(within(transport).getByText('NEXT').parentElement).toHaveTextContent('two');
+    expect(within(transport).getByText('NEXT').parentElement).toHaveTextContent('1 of');
   });
 
   it('pauses the rotation honestly on a Screen without a media panel', async () => {
@@ -104,7 +105,7 @@ describe('media transport', () => {
     await goLiveFromUi();
     fireEvent.keyDown(document.body, { key: '4' });
     const transport = await screen.findByRole('region', { name: 'Media transport' });
-    expect(within(transport).getByText(/Full Score has no media panel/)).toBeInTheDocument();
+    expect(within(transport).getByText(/Held · Full Score has no media/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next media' })).toBeDisabled();
   });
 });

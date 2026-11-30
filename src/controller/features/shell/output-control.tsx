@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/picta/hint';
 import { cn } from '@/lib/utils';
 import { usePicta } from '@/state/store';
-import { armedScreen, selectedDisplay } from '@/state/derive';
-import { goLive, requestStopOutput } from '@/actions/output';
+import { armedScreen } from '@/state/derive';
+import { requestGoLive, requestStopOutput } from '@/actions/output';
 import { formatElapsed, useNow } from '@/use-now';
 import type { PrepareStage } from '@/state/store';
 
@@ -30,7 +30,6 @@ export function OutputControl() {
   const startedAt = usePicta((state) => state.output.startedAt);
   const failure = usePicta((state) => state.output.failure);
   const armedName = usePicta((state) => armedScreen(state).name);
-  const hasDisplay = usePicta((state) => selectedDisplay(state) !== null);
 
   return (
     <div className="flex items-center gap-2">
@@ -48,8 +47,7 @@ export function OutputControl() {
         }
         className={cn(
           'flex h-7 items-center gap-2 rounded-md px-2.5 text-[11.5px] font-semibold tracking-[0.06em] whitespace-nowrap',
-          phase === 'live' &&
-            'bg-live text-live-fg shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_0_18px_-4px_var(--live)]',
+          phase === 'live' && 'bg-live text-live-fg',
           phase === 'preparing' && 'bg-warn-soft text-warn',
           phase === 'stopping' && 'bg-raised text-fg-muted',
           phase === 'off' && (failure ? 'bg-danger-soft text-danger' : 'bg-raised text-fg-faint'),
@@ -78,8 +76,8 @@ export function OutputControl() {
       {phase === 'live' || phase === 'stopping' ? (
         <Hint label="Blank and close the audience display">
           <Button
-            variant="default"
             size="lg"
+            className="h-8"
             disabled={phase === 'stopping'}
             onClick={() => void requestStopOutput()}
           >
@@ -88,19 +86,12 @@ export function OutputControl() {
           </Button>
         </Hint>
       ) : (
-        <Hint
-          label={
-            hasDisplay
-              ? `Prepare the output hidden, then reveal ${armedName} when it is ready`
-              : 'Choose an output display first'
-          }
-        >
+        <Hint label={`Prepare the output hidden, then reveal ${armedName} when it is ready`}>
           <Button
-            variant="default"
             size="lg"
-            disabled={phase === 'preparing' || !hasDisplay}
-            onClick={() => void goLive()}
-            className="border-live/50 pr-3"
+            disabled={phase === 'preparing'}
+            onClick={() => void requestGoLive()}
+            className="h-8 border-live/50 pr-3"
           >
             <Radio className="text-live" />
             Go Live
