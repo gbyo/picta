@@ -159,3 +159,48 @@ func TestOtherRequestsPassThrough(t *testing.T) {
 		t.Fatalf("pass-through: %d", got)
 	}
 }
+
+func TestLoopbackServesOnlyMediaToItsOwnHost(t *testing.T) {
+	m := NewMedia()
+	if err := m.startLoopback(); err != nil {
+		t.Fatal(err)
+	}
+	defer m.closeLoopback()
+	url := allowOne(t, m, mediaFixture(t, "clip.mp4", 5000))
+	if !strings.HasPrefix(url, "http://127.0.0.1:") {
+		t.Fatalf("url should be absolute on loopback, got %q", url)
+	}
+
+	get := func(url, host string, header map[string]string) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, url, nil)
+		if host != "" {
+			req.Host = host
+		}
+		for k, v := range header {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+
+	if resp := get(url, "", map[string]string{"Range": "bytes=10-19"}); resp.StatusCode != http.StatusPartialContent {
+		t.Errorf("range request: want 206, got %d", resp.StatusCode)
+	}
+	if resp := get(url, "evil.example:80", nil); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("foreign Host header: want 403, got %d", resp.StatusCode)
+	}
+	base := url[:strings.Index(url, MediaPrefix)]
+	for _, path := range []string{"/", "/index.html", "/assets/app.js"} {
+		if resp := get(base+path, "", nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: loopback must not serve the app, got %d", path, resp.StatusCode)
+		}
+	}
+	if resp := get(base+MediaPrefix+strings.Repeat("0", 32)+".mp4", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown token: want 404, got %d", resp.StatusCode)
+	}
+}

@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Media lets the webviews load local images and videos the operator chose,
@@ -21,10 +24,20 @@ import (
 // registered file with proper Range support, which is what lets WebKitGTK and
 // GStreamer seek. Unknown tokens, unsupported types, folders and missing or
 // unreadable files are refused; the URL never carries the path itself.
+//
+// WebKitGTK hands media URLs to GStreamer, which cannot open a custom scheme
+// such as wails://, so on Linux videos fail to load through the scheme
+// handler. There, startLoopback also serves the very same handler on a random
+// port of 127.0.0.1 and Allow returns absolute URLs to it. That listener
+// serves nothing but unguessable media tokens, never the app UI.
 type Media struct {
 	mu      sync.RWMutex
 	byPath  map[string]string
 	byToken map[string]string
+	base    string // "http://127.0.0.1:port" when the loopback server runs
+	server  *http.Server
+
+	onRequest func(*http.Request) // tests only
 }
 
 // MediaPrefix is the URL path the media handler owns.
@@ -67,9 +80,47 @@ func (m *Media) Allow(paths []string) (map[string]string, error) {
 			m.byPath[clean] = token
 			m.byToken[token] = clean
 		}
-		urls[path] = MediaPrefix + token + "." + extensionOf(clean)
+		urls[path] = m.base + MediaPrefix + token + "." + extensionOf(clean)
 	}
 	return urls, nil
+}
+
+// startLoopback serves media on a random port of 127.0.0.1. It must be called
+// before Allow so that every URL handed out is absolute.
+func (m *Media) startLoopback() error {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	host := listener.Addr().String()
+	mux := http.NewServeMux()
+	mux.HandleFunc(MediaPrefix, func(w http.ResponseWriter, r *http.Request) {
+		// Refuse any Host that is not this exact listener, so a web page cannot
+		// reach it through a DNS name that resolves to 127.0.0.1.
+		if r.Host != host {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		m.serve(w, r)
+	})
+	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	m.mu.Lock()
+	m.base = "http://" + host
+	m.server = server
+	m.mu.Unlock()
+	go func() { _ = server.Serve(listener) }()
+	return nil
+}
+
+// closeLoopback stops the loopback server, if any.
+func (m *Media) closeLoopback() {
+	m.mu.Lock()
+	server := m.server
+	m.server = nil
+	m.mu.Unlock()
+	if server != nil {
+		_ = server.Close()
+	}
 }
 
 func (m *Media) lookup(token string) (string, bool) {
@@ -92,6 +143,9 @@ func (m *Media) middleware(next http.Handler) http.Handler {
 }
 
 func (m *Media) serve(w http.ResponseWriter, r *http.Request) {
+	if m.onRequest != nil {
+		m.onRequest(r)
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -170,3 +224,7 @@ func validToken(token string) bool {
 	_, err := hex.DecodeString(token)
 	return err == nil
 }
+
+// loopbackMedia is true where the webview's media stack cannot open custom
+// URL schemes (WebKitGTK + GStreamer).
+const loopbackMedia = runtime.GOOS == "linux"

@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4`. Status as of 2026-11-30. Phases 1 and 2 are committed; Phase 3 is in progress; nothing from Phase 4 onward has started. `src-tauri/` and all Tauri code are still in the tree on purpose: Tauri is not removed until the blocker below is resolved.
+Branch `gibby/wails-rebuild-ec3ff4`. Status as of 2026-11-30. Phases 1 and 2 are committed; Phase 3 is in progress; nothing from Phase 4 onward has started. `src-tauri/` and all Tauri code are still in the tree on purpose: Tauri is not removed until Phase 3 parity is judged done.
 
 ## Done
 
@@ -12,30 +12,15 @@ Branch `gibby/wails-rebuild-ec3ff4`. Status as of 2026-11-30. Phases 1 and 2 are
   - Verified: `npm run verify`, `go vet`, `go test` on macOS and the Ubuntu 24.04 container. The app boots on macOS (confirmed by the user) and on Linux under Xvfb.
 - **Phase 3, partly:** `native/integration_linux_test.go` and `tools/linux-dev/integration.sh` run real GTK4/WebKitGTK/GStreamer checks in the container (x11 or headless weston).
 
-## Blocker: video does not play through the Wails media handler on Linux
+## Resolved: Linux video playback
 
-In WebKitGTK 6.0 (2.52.6), GStreamer 1.24 and Ubuntu 24.04 arm64, in the container:
+WebKitGTK passes media URLs to GStreamer, which cannot open the `wails://` scheme, so every video failed with `MediaError 4` (`FormatError`) while images worked. Range, 206 and Content-Length handling were ruled out (a plain 200 failed the same way); the same files played over plain HTTP.
 
-- Images served by the media handler decode fine.
-- H.264/AAC MP4 (faststart and moov-at-end) and VP9/Opus WebM all fail with `MediaError 4`. WebKit logs `MediaPlayerPrivateGStreamer: Loading failed, error: FormatError`.
-- The same files play and seek correctly when served by a plain loopback `net/http` server to the same WebKit window (`TestIntegrationVideoOverPlainHTTPBaseline`; the WebM baseline passed, and a second run was cut short, so MP4 baselines still need a clean re-run).
-- Not the cause (tried via `PICTA_EXPERIMENT`): Range handling, 206 vs 200, `Accept-Ranges`, `Content-Length`. A plain 200 with the full body and no Range fails the same way. The handler's responses are correct.
-- Codecs and demuxers are installed (isomp4, matroska, libav, vpx, opus).
-- **Working hypothesis, not yet confirmed:** WebKit hands the `wails://` URL to GStreamer's playbin, and GStreamer has no URI handler for that scheme. WebKit only wraps http(s) and blob URLs. Confirm with `GST_DEBUG` (the last attempt failed on shell quoting; quote the value).
-
-### Options once confirmed
-
-1. **Blob URLs:** fetch the file through the handler into a `Blob` and play `blob:`. Works with the existing handler, but loads the whole file into memory, which is poor for large videos and seeking.
-2. **Loopback HTTP, media only:** bind 127.0.0.1 on a random port and serve only unguessable `/picta-media/<token>` paths with Range. Robust, but it conflicts with the brief's "no localhost-controller architecture", so it needs the user's decision (it would serve media only, never the UI).
-3. **`file://` URLs:** needs WebKit settings that weaken file-origin isolation. Not recommended.
-4. **MediaSource Extensions:** too large for this phase.
-
-Recommendation: decide between 1 and 2 with the user. Real playback on Linux is the production-safety gate for Phase 3.
+Fix (decided with the user): on Linux only, `Media.startLoopback` serves the same token handler on a random port of 127.0.0.1 and `Allow` returns absolute URLs to it. It serves only `/picta-media/<32-hex token>.<ext>`, rejects any `Host` other than its own address (DNS rebinding), and never serves the app UI. macOS and Windows keep the scheme handler. Verified in the Ubuntu 24.04 container (WebKitGTK 2.52.6, GStreamer 1.24): H.264/AAC MP4 (faststart and moov-at-end) and VP9/Opus WebM play and seek, images decode, and unit tests cover the loopback guards. Not verified: real GPU playback and long clips on real hardware.
 
 ## Phase 3: remaining
 
-- Resolve the video blocker, update the frontend `MediaUrls` and renderer if the URL scheme changes, and make `TestIntegrationVideoPlaysAndSeeks` pass for all clips.
-- Two-output placement test (`TestIntegrationPresentationPlacement`): `xrandr --setmonitor` did not produce two GDK monitors under Xvfb. Try headless weston with two outputs (`tools/linux-dev/integration.sh wayland`; weston's headless backend takes `--output-count`) and check that fullscreen lands on the chosen output and that the loss watch closes and reports it. Real multi-monitor and real-GPU behavior still needs a physical Linux machine.
+- Two-output placement test (`TestIntegrationPresentationPlacement`): `xrandr --setmonitor` did not produce two GDK monitors under Xvfb. Weston 13 headless exposes only one output and ignores `--output-count`; try a newer weston, a weston.ini with several headless outputs, or Xvfb with real RandR outputs (Xvfb `+extension RANDR` with `xrandr --setmonitor` did not yield separate GDK monitors) and check that fullscreen lands on the chosen output and that the loss watch closes and reports it. Real multi-monitor and real-GPU behavior still needs a physical Linux machine.
 - Parity checks not yet exercised on GTK4: menu accelerators, file drop, open/save dialogs, media preflight (H.264/AAC) on Linux.
 - Windows build is not verified at all.
 

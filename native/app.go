@@ -64,6 +64,12 @@ func Run(config Config) error {
 		return err
 	}
 	media := NewMedia()
+	if loopbackMedia {
+		// Without it Linux cannot play video; images still load via the scheme.
+		if err := media.startLoopback(); err != nil {
+			println("picta: media server unavailable, video will not play:", err.Error())
+		}
+	}
 	platform := newDisplayPlatform()
 	shell := &Shell{}
 	focusController := func() {
@@ -81,6 +87,7 @@ func Run(config Config) error {
 	shell.shutdown = func() {
 		presentation.Close()
 		identify.closeAll()
+		media.closeLoopback()
 	}
 
 	app := application.New(application.Options{
