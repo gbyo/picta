@@ -61,7 +61,7 @@ export function sampleTeam(): Team {
   }));
   return {
     version: 2,
-    introOrder: [],
+    introOrder: ['p1', 'p2', 'p3'],
     id: 'team',
     name: 'Wildcats',
     sport: 'volleyball',

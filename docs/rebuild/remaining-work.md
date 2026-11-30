@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4, 5 and 6 are done; Phase 3 has the open items below; Phases 7 to 10 are in progress.
+Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4, 5, 6 and 7 are done; Phase 3 has the open items below; Phases 8 to 10 are in progress.
 
 ## Done
 
@@ -50,9 +50,20 @@ Not verified: the GitHub workflows have never run (YAML only passes a prettier c
 - Default window 1280x720; minimum is now 1024x600 (was 760x640). The dock and Game layout are not designed below 1024 px wide.
 - Real-window QA tooling: `tools/linux-dev/qa.sh` drives the production build under Xvfb in the Ubuntu 24.04 container (resize, keys, clicks, screenshots), and `tools/qa/fixtures.qa.ts` writes realistic volleyball and basketball shows, teams and a sponsor set with one missing file. Verified at 1280x720, 1366x768 and 1920x1080 (Xvfb only).
 
-## Phases 7 to 10 (in progress)
+## Phase 7: Game workspace (done)
 
-7 Game workspace (volleyball and basketball controllers, stats, production cues, corrections), 8 starting lineup editor and runner, 9 Team / Media / Layouts / New Game, 10 polish and QA.
+- `features/game/` replaces `features/console/`. The Game workspace is a scoreboard band (left team, centre column, right team), then player stats and a Production column side by side. Verified to fit 1280x720 without scrolling for both sports in the real Linux window (Xvfb).
+- Volleyball: large POINT buttons (Q/P), serve toggle per team, set dots, set/match point in the centre column, Undo naming what it reverses, Swap, Correct, End Set showing the result it will record. Format and reset are in the centre menu.
+- Basketball: +1/+2/+3 per team, team foul and timeout buttons, fouls/timeouts/bonus at a glance, possession arrow (two arrow buttons), Undo, Swap, Correct, "Next · Q4". No game clock.
+- Corrections: the live controls only add. "Correct" on the scoreboard opens a dialog with steppers for points, sets or fouls/timeouts, set number or period, serve, names and colours (each change is one Undo step). "Correct" on the stats table switches every stat button to remove one, with an amber banner, until "Done correcting". No minus buttons on the live surfaces.
+- Player stats is a table: one row per player on court (bench on demand), one button per stat with the running value; basketball rows have +1/+2/+3 (player and team score together), REB/AST/STL/BLK and FOUL (amber at 4, red at 5), with PTS shown. Row menu: card, intro video, substitute, take off/put on court.
+- Production column: Run starting lineup (Phase 8 replaces the interim ordered cue), player cards and intros with search, and where cues land.
+- Fixed a Linux bug found in real-window QA: Wails attaches the application menu bar to every window on Linux, so the audience output and the identify overlays showed "File View Output Help". Both now call `SetMenu(nil)`.
+- QA rig: `qa.sh raise` shrinks the output into a corner of the single Xvfb monitor so the controller and the audience output can be captured together.
+
+## Phases 8 to 10 (in progress)
+
+8 starting lineup editor and runner, 9 Team / Media / Layouts / New Game, 10 polish and QA.
 
 ## How to run the Linux checks
 

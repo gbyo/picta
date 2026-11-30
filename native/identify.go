@@ -53,6 +53,7 @@ func (i *identifier) show(displays []DisplayInfo, monitors []rawMonitor) error {
 		if window == nil {
 			continue
 		}
+		window.SetMenu(nil) // no application menu bar on the overlay (Linux)
 		if err := i.platform.place(window, monitors[index]); err != nil {
 			window.Close()
 			continue

@@ -88,6 +88,9 @@ func (p *Presentation) Prepare(displayID string) (DisplayInfo, error) {
 		}
 		return DisplayInfo{}, errNoOutputWindow
 	}
+	// Wails gives every Linux window the application menu bar unless told
+	// otherwise. The audience must never see it.
+	window.SetMenu(nil)
 	if err := p.platform.place(window, target); err != nil {
 		window.Close()
 		return DisplayInfo{}, err

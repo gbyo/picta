@@ -72,7 +72,6 @@ describe('media transport', () => {
     await goLiveFromUi();
     const button = screen.getByRole('button', { name: 'Stop' });
     fireEvent.keyDown(button, { key: ' ' });
-    await userEvent.setup().click(screen.getByRole('tab', { name: /Cues/ }));
     const input = screen.getByRole('textbox', { name: /Find a player/ });
     fireEvent.keyDown(input, { key: 'ArrowRight' });
     expect(app.platform.output.callsTo('next')).toHaveLength(0);
@@ -130,8 +129,8 @@ describe('volleyball score', () => {
     fireEvent.keyDown(document.body, { key: 'q' });
     fireEvent.keyDown(document.body, { key: 'q' });
     expect(score().homePoints).toBe(2);
-    expect(screen.getByRole('button', { name: /Undo · Wildcats \+1 \(2–0\)/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Undo · Wildcats/ }));
+    expect(screen.getByRole('button', { name: /Undo Wildcats \+1 \(2–0\)/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Undo Wildcats/ }));
     expect(score().homePoints).toBe(1);
     fireEvent.keyDown(document.body, { key: 'z' });
     expect(score().homePoints).toBe(0);
@@ -186,7 +185,7 @@ describe('volleyball score', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'End set 3' }));
     expect(score()).toMatchObject({ homeSets: 3, homePoints: 25, awayPoints: 20, setNumber: 3 });
-    expect(screen.getByText(/Final · Wildcats wins 3–0/)).toBeInTheDocument();
+    expect(screen.getByText(/Final · Wildcats 3–0/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Point Wildcats' })).toBeDisabled();
     fireEvent.keyDown(document.body, { key: 'q' });
     expect(score().homePoints).toBe(25);
@@ -215,10 +214,10 @@ describe('live statistics', () => {
   it('records a stat with its compound counter and undoes it', async () => {
     app = await startApp();
     const user = userEvent.setup();
-    const tile = screen.getByRole('article', { name: '#2 Bea' });
-    await user.click(within(tile).getByRole('button', { name: /^Kills for #2 Bea/ }));
+    const row = screen.getByRole('row', { name: '#2 Bea' });
+    await user.click(within(row).getByRole('button', { name: /^Add Kills for #2 Bea/ }));
     expect(getState().doc.show.data.event.stats['p2']).toMatchObject({ kills: 1, attempts: 1 });
-    await user.click(screen.getByRole('button', { name: /Undo · #2 Bea K \+1/ }));
+    await user.click(screen.getByRole('button', { name: /Undo #2 Bea K \+1/ }));
     expect(getState().doc.show.data.event.stats['p2']).toMatchObject({ kills: 0, attempts: 0 });
   });
 
@@ -226,8 +225,8 @@ describe('live statistics', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    const tile = screen.getByRole('article', { name: '#1 Ada' });
-    await user.click(within(tile).getByRole('button', { name: /^Digs for #1 Ada/ }));
+    const row = screen.getByRole('row', { name: '#1 Ada' });
+    await user.click(within(row).getByRole('button', { name: /^Add Digs for #1 Ada/ }));
     expect(app.platform.output.callsTo('setBoard')).toHaveLength(1);
   });
 });
@@ -237,7 +236,6 @@ describe('cues', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
     await user.click(screen.getByRole('button', { name: 'Show card for #1 Ada' }));
     const played = app.platform.output.callsTo('playCues')[0]!;
     const [cues, context] = played.args as [{ type: string; target: string }[], { kind: string }];
@@ -256,8 +254,9 @@ describe('cues', () => {
     await goLiveFromUi();
     fireEvent.keyDown(document.body, { key: '4' });
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
-    expect(screen.getByText(/full screen/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/full screen because Full Score has no media panel/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show card for #1 Ada' }));
     const [cues] = app.platform.output.callsTo('playCues')[0]!.args as [{ target: string }[]];
     expect(cues[0]!.target).toBe('full-board');
@@ -267,37 +266,19 @@ describe('cues', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
-    const row = screen.getByText('Starting Lineup').closest('li')!;
-    await user.click(within(row).getByRole('button', { name: /Play in order/ }));
+    await user.click(screen.getByRole('button', { name: /Run starting lineup/ }));
     const [cues, context] = app.platform.output.callsTo('playCues')[0]!.args as [
       { type: string }[],
       { kind: string; label: string },
     ];
     expect(cues.map((cue) => cue.type)).toEqual(['player-card', 'video', 'player-card']);
-    expect(context).toMatchObject({ kind: 'ordered-group', label: 'Starting Lineup' });
-  });
-
-  it('marks a manual lineup player shown only after the audience saw them', async () => {
-    app = await startApp();
-    await goLiveFromUi();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
-    const row = screen.getByText('Starting Lineup').closest('li')!;
-    await user.click(within(row).getByRole('button', { name: /Manually/ }));
-    await user.click(screen.getByRole('button', { name: /Ada/ }));
-    expect(getState().manual?.shownPlayerIds).toEqual([]);
-    await act(async () => app!.platform.output.completeCue(true));
-    await waitFor(() => expect(getState().manual?.shownPlayerIds).toEqual(['p1']));
-    expect(screen.getByText(/1 of 3 shown/)).toBeInTheDocument();
+    expect(context).toMatchObject({ kind: 'ordered-group', label: 'Starting lineup' });
   });
 
   it('cannot present anything while off air', async () => {
     app = await startApp();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
     expect(screen.getByRole('button', { name: 'Show card for #1 Ada' })).toBeDisabled();
-    expect(screen.getByText(/Cues need a live output/)).toBeInTheDocument();
+    expect(screen.getByText(/Go live to run cues/)).toBeInTheDocument();
   });
 });
 
@@ -322,7 +303,6 @@ describe('native integration', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('tab', { name: /Cues/ }));
     await user.click(screen.getByRole('button', { name: 'Show card for #1 Ada' }));
     act(() => app!.platform.emitPresentationKey('Escape'));
     expect(app.platform.output.callsTo('cancelCue')).toHaveLength(1);
@@ -336,8 +316,8 @@ describe('focus safety', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    const tile = screen.getByRole('article', { name: '#1 Ada' });
-    await user.click(within(tile).getByRole('button', { name: /^Digs for #1 Ada/ }));
+    const row = screen.getByRole('row', { name: '#1 Ada' });
+    await user.click(within(row).getByRole('button', { name: /^Add Digs for #1 Ada/ }));
     await user.keyboard(' ');
     expect(getState().doc.show.data.event.stats['p1']).toMatchObject({ digs: 1 });
     expect(app.platform.output.callsTo('next')).toHaveLength(1);

@@ -10,7 +10,7 @@ import { ShortcutsDialog } from './features/shell/shortcuts-dialog';
 import { DropOverlay } from './features/shell/drop-overlay';
 import { FailureBanner } from './features/shell/failure-banner';
 import { ProgramDock } from './features/program/program-dock';
-import { ConsoleWorkspace } from './features/console/console-workspace';
+import { GameWorkspace } from './features/game/game-workspace';
 import { MediaWorkspace } from './features/media/media-workspace';
 import { RosterWorkspace } from './features/roster/roster-workspace';
 import { ScreensWorkspace } from './features/screens/screens-workspace';
@@ -19,7 +19,7 @@ function Workspace() {
   const mode = usePicta((state) => state.mode);
   return (
     <main aria-label="Workspace" className="h-full min-h-0 min-w-0 bg-canvas">
-      {mode === 'console' && <ConsoleWorkspace />}
+      {mode === 'console' && <GameWorkspace />}
       {mode === 'media' && <MediaWorkspace />}
       {mode === 'roster' && <RosterWorkspace />}
       {mode === 'screens' && <ScreensWorkspace />}

@@ -21,7 +21,18 @@ export DISPLAY=:99 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GTK_A11Y=none GDK_
 state=/tmp/picta-qa
 mkdir -p "$state"
 
-window() { xdotool search --sync --onlyvisible --name '^Picta' | head -n1; }
+# xdotool --name is a case-insensitive regex, so compare exact names here:
+# the controller is titled "… — Picta" or "Picta"; the output is "picta".
+named() {
+  for w in $(xdotool search --onlyvisible --name 'picta'); do
+    n=$(xdotool getwindowname "$w")
+    case "$1:$n" in
+      controller:*' — Picta' | controller:Picta) echo "$w"; return ;;
+      output:picta | 'output:Picta Output') echo "$w"; return ;;
+    esac
+  done
+}
+window() { for _ in 1 2 3 4 5 6 7 8 9 10; do w=$(named controller); [ -n "$w" ] && { echo "$w"; return; }; sleep 0.5; done; }
 
 case "${1:-}" in
 media)
@@ -46,7 +57,9 @@ media)
   vid closer.mp4 3 'LINEUP CLOSER'
   ;;
 start)
+  pkill -x picta 2>/dev/null || true
   pkill -f 'Xvfb :99' 2>/dev/null || true
+  sleep 0.5; rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
   Xvfb :99 -screen 0 1920x1080x24 >"$state/xvfb.log" 2>&1 &
   sleep 1
   if [ ! -x "$state/picta" ] || [ "${REBUILD:-1}" = 1 ]; then
@@ -75,7 +88,13 @@ shot)
   import -window root -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" +repage "$2"; echo "$2 ${WIDTH}x${HEIGHT}" ;;
 screen)
   mkdir -p "$(dirname "$2")"; import -window root "$2"; echo "$2" ;;
+raise)
+  # Under Xvfb the output shares the only monitor. Shrink it into the free
+  # corner of the screen so the controller and the output are both visible.
+  o=$(named output)
+  [ -n "$o" ] && { xdotool windowsize "$o" 576 324; xdotool windowmove "$o" 1336 748; }
+  sleep 1 ;;
 log) cat "$state/app.log" ;;
 stop) pkill -x picta 2>/dev/null || true; pkill -f 'Xvfb :99' 2>/dev/null || true ;;
-*) echo "usage: qa.sh media|start|restart|size|key|click|type|shot|screen|log|stop" >&2; exit 2 ;;
+*) echo "usage: qa.sh media|start|restart|size|key|click|type|shot|screen|raise|log|stop" >&2; exit 2 ;;
 esac
