@@ -33,16 +33,16 @@ export function ScreenSwitcher() {
   const compact = usePicta((state) => state.doc.show.data.screens.length > 6);
 
   return (
-    <section aria-label="Screens" className="flex flex-col gap-1">
+    <section aria-label="Layouts" className="flex flex-col gap-1">
       <SectionHeader
-        label="Screens"
+        label="Layouts"
         detail={live ? 'Click to switch the display' : 'Click to choose what goes live'}
         actions={
-          <Hint label="Edit Screens">
+          <Hint label="Edit Layouts">
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Edit Screens"
+              aria-label="Edit Layouts"
               onClick={() => editScreen(currentId)}
             >
               <Pencil />
@@ -52,7 +52,7 @@ export function ScreenSwitcher() {
       />
       <div
         role="group"
-        aria-label={live ? 'Live Screen' : 'Screen to go live with'}
+        aria-label={live ? 'Live Layout' : 'Layout to go live with'}
         className={cn('grid gap-1.5', compact ? 'grid-cols-3' : 'grid-cols-2')}
       >
         {screens.map((screen, index) => {
@@ -110,11 +110,11 @@ export function ScreenSwitcher() {
               </ContextMenuTrigger>
               <ContextMenuContent className="w-52">
                 <ContextMenuItem disabled={locked} onClick={() => selectScreen(screen.id)}>
-                  {live ? 'Switch to This Screen' : 'Go Live With This Screen'}
+                  {live ? 'Switch to This Layout' : 'Go Live With This Layout'}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuItem onClick={() => editScreen(screen.id)}>
-                  Edit Screen…
+                  Edit Layout…
                 </ContextMenuItem>
                 <ContextMenuItem
                   disabled={screen.id === defaultId}

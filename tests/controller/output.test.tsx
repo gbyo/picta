@@ -43,7 +43,7 @@ describe('taking output live', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Go Live' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('The Screen did not finish loading'),
+      expect(screen.getByRole('alert')).toHaveTextContent('The Layout did not finish loading'),
     );
     expect(app.platform.mocks.close).toHaveBeenCalled();
     expect(app.platform.mocks.show).not.toHaveBeenCalled();

@@ -104,7 +104,7 @@ export function CommandPalette() {
   return (
     <CommandDialog open={open} onOpenChange={(value) => openPalette(value)} title="Command palette">
       <Command loop>
-        <CommandInput placeholder="Type a command, Screen or player…" />
+        <CommandInput placeholder="Type a command, Layout or player…" />
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Output">
@@ -154,7 +154,7 @@ export function CommandPalette() {
               Identify Displays
             </Item>
           </CommandGroup>
-          <CommandGroup heading={live ? 'Switch Screen' : 'Go live with Screen'}>
+          <CommandGroup heading={live ? 'Switch Layout' : 'Go live with Layout'}>
             {screens.map((screen, index) => (
               <Item
                 key={screen.id}

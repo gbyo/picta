@@ -81,7 +81,7 @@ function demoShow(): ShowDocument {
     media: index === 2 ? { introVideo: { path: '/Demo/Players/avery.mp4' } } : {},
   }));
   const team: Team = {
-    version: 1,
+    version: 2,
     id: 'team-demo',
     name: 'Wildcats',
     sport: 'volleyball',
@@ -106,6 +106,7 @@ function demoShow(): ShowDocument {
         playerIds: [players[2]!.id, players[6]!.id, players[9]!.id],
       },
     ],
+    introOrder: players.slice(0, 6).map((p) => p.id),
   };
   const score = {
     ...defaultVolleyballScore(team),
@@ -130,6 +131,8 @@ function demoShow(): ShowDocument {
       },
     },
     team: { kind: 'inline', data: team },
+    teamSide: 'home',
+    opponent: { kind: 'quick', opponent: { name: 'Eagles', color: '#9a1b2f' } },
     event: {
       stats: {
         'player-3': { kills: 6, attackErrors: 2, attempts: 15, aces: 1, digs: 4 },

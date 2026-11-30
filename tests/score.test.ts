@@ -1,3 +1,4 @@
+import type { VolleyballScoreState } from '../src/core/domain.js';
 import { describe, expect, it } from 'vitest';
 import {
   applyScoreAction,
@@ -43,14 +44,15 @@ describe('volleyball score reducer', () => {
         awayPoints: 13,
       };
       const ended = applyScoreAction(createScoreHistory(finalRally), { type: 'end-set' });
-      expect(matchWinner(ended.present)).toBe('home');
+      const present = ended.present as VolleyballScoreState;
+      expect(matchWinner(present)).toBe('home');
       expect(ended.present).toMatchObject({
         setNumber: lastSet,
         homePoints: 15,
         awayPoints: 13,
         homeSets: setsBeforeWin + 1,
       });
-      expect(reduceScore(ended.present, { type: 'end-set' })).toBe(ended.present);
+      expect(reduceScore(present, { type: 'end-set' })).toBe(present);
       expect(undoScore(ended).present).toEqual(finalRally);
     },
   );

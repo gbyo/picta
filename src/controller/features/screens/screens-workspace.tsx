@@ -152,7 +152,7 @@ function ScreenListItem({
               {screen.id === defaultId && (
                 <Star
                   className="size-2.5 shrink-0 fill-fg-faint text-fg-faint"
-                  aria-label="Default Screen"
+                  aria-label="Default Layout"
                 />
               )}
             </span>
@@ -203,7 +203,7 @@ function NameField({ screen }: { screen: Screen }) {
   return (
     <div className="flex flex-col gap-1">
       <Input
-        aria-label="Screen name"
+        aria-label="Layout name"
         value={draft ?? screen.name}
         maxLength={40}
         aria-invalid={error !== null}
@@ -253,7 +253,7 @@ function Inspector({ screen }: { screen: Screen }) {
   return (
     <div className="flex flex-col gap-5 p-4">
       <section className="flex flex-col gap-2">
-        <h3 className="label-caps">Screen</h3>
+        <h3 className="label-caps">Layout</h3>
         <NameField key={screen.id} screen={screen} />
       </section>
       <section className="flex flex-col gap-2">
@@ -352,11 +352,11 @@ function Inspector({ screen }: { screen: Screen }) {
                 </SelectContent>
               </Select>
               <span className="text-fg-faint">
-                Substitutions in the Console change who appears.
+                Substitutions on the Game tab change who appears.
               </span>
             </label>
           ) : (
-            <p className="text-[11.5px] text-warn">Stats needs a team. Add one in Roster.</p>
+            <p className="text-[11.5px] text-warn">Stats needs a team. Add one on the Team tab.</p>
           ))}
         {panel.content.kind === 'media' && (
           <p className="text-[11.5px] leading-snug text-fg-faint">
@@ -365,7 +365,7 @@ function Inspector({ screen }: { screen: Screen }) {
         )}
         {!screen.panels.some((item) => item.content.kind === 'media') && (
           <p className="text-[11.5px] leading-snug text-fg-faint">
-            No media panel: the rotation pauses on this Screen and cues cover the full display.
+            No media panel: the rotation pauses on this Layout and cues cover the full display.
           </p>
         )}
       </section>
@@ -413,13 +413,13 @@ function Inspector({ screen }: { screen: Screen }) {
           onClick={() => setDefaultScreen(screen.id)}
         >
           <Star />
-          {screen.id === defaultId ? 'Default Screen' : 'Make Default'}
+          {screen.id === defaultId ? 'Default Layout' : 'Make Default'}
         </Button>
         <Hint
           label={
             screen.id === liveId
-              ? 'Switch to another Screen first'
-              : 'Delete this Screen (Undo is offered)'
+              ? 'Switch to another Layout first'
+              : 'Delete this Layout (Undo is offered)'
           }
         >
           <Button
@@ -475,7 +475,7 @@ function Canvas({ screen }: { screen: Screen }) {
           {isLiveOutput && !live && (
             <Button size="sm" onClick={() => selectScreen(screen.id)}>
               <Radio className="text-live" />
-              Switch Display to This Screen
+              Switch Display to This Layout
             </Button>
           )}
         </div>
@@ -483,7 +483,7 @@ function Canvas({ screen }: { screen: Screen }) {
       {live && (
         <p className="flex items-center gap-2 border-b border-line bg-live-soft px-3 py-1.5 text-[12px] text-fg">
           <span className="size-2 rounded-full bg-live" />
-          This Screen is on air. Changes appear on the audience display immediately.
+          This Layout is on air. Changes appear on the audience display immediately.
         </p>
       )}
       <div className="flex min-h-0 flex-1 items-center justify-center bg-sunken/40 p-6">
@@ -519,11 +519,11 @@ export function ScreensWorkspace() {
   return (
     <div className="flex h-full min-h-0">
       <aside
-        aria-label="Screens"
+        aria-label="Layouts"
         className="flex w-56 shrink-0 flex-col border-r border-line bg-surface"
       >
         <div className="flex h-10 items-center justify-between border-b border-line pr-1.5 pl-3">
-          <h2 className="label-caps">Screens</h2>
+          <h2 className="label-caps">Layouts</h2>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
               <Plus />
@@ -542,7 +542,7 @@ export function ScreensWorkspace() {
         </div>
         <ScrollArea className="min-h-0 flex-1">
           <SortableArea ids={screens.map((item) => item.id)} onMove={moveScreen}>
-            <ol className="flex flex-col gap-0.5 p-1.5" aria-label="Screens in switcher order">
+            <ol className="flex flex-col gap-0.5 p-1.5" aria-label="Layouts in switcher order">
               {screens.map((item, index) => (
                 <ScreenListItem key={item.id} screen={item} index={index} count={screens.length} />
               ))}
@@ -558,7 +558,7 @@ export function ScreensWorkspace() {
         <Canvas screen={screen} />
       </div>
       <aside
-        aria-label="Screen inspector"
+        aria-label="Layout inspector"
         className="w-72 shrink-0 border-l border-line bg-surface max-[1150px]:w-60"
       >
         <ScrollArea className="h-full">

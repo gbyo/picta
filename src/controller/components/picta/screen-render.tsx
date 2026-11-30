@@ -1,13 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Film, ImageOff, UserRound } from 'lucide-react';
-import type {
-  BoardData,
-  Cue,
-  MediaItem,
-  Screen,
-  ScreenPanel,
-  VolleyballScoreState,
-} from '@core/domain.js';
+import type { BoardData, Cue, MediaItem, Screen, ScreenPanel, ScoreState } from '@core/domain.js';
 import { safeAreaForRect } from '@core/layouts.js';
 import { renderScoreboard } from '@app/scoreboard-ui.js';
 import { cn } from '@/lib/utils';
@@ -18,7 +11,7 @@ import { AssetImage, AssetVideo } from './asset';
  * The same score markup the audience display renders (see scoreboard-ui.ts),
  * so the operator preview can never disagree with the TV about the score.
  */
-export function ScoreboardView({ score }: { score: VolleyballScoreState }) {
+export function ScoreboardView({ score }: { score: ScoreState }) {
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (host.current) renderScoreboard(host.current, score);
@@ -170,7 +163,7 @@ export interface ScreenRenderProps {
   screen: Screen;
   /** Output width / height. */
   aspect: number;
-  score: VolleyballScoreState;
+  score: ScoreState;
   board: BoardData;
   boardGroupName?: string | undefined;
   media: MediaPreview;

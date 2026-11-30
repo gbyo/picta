@@ -13,7 +13,7 @@ export const STAGE_LABELS: Record<PrepareStage, string> = {
   'checking-media': 'Checking media',
   'opening-window': 'Opening output',
   renderer: 'Waiting for renderer',
-  screen: 'Mounting Screen',
+  screen: 'Mounting Layout',
   'initial-media': 'Loading first media',
   revealing: 'Revealing',
 };

@@ -4,7 +4,6 @@ import type { MediaRef, Player, PlayerGroup, Team } from '@core/domain.js';
 import { isSupportedImagePath, isSupportedVideoPath } from '@core/media.js';
 import { basename, resolvePath } from '@core/paths.js';
 import { parseRosterText } from '@core/roster-import.js';
-import { makeCustomSport } from '@core/sports.js';
 import {
   addGroup,
   addPlayer,
@@ -375,18 +374,6 @@ export function nudgeInGroup(groupId: string, playerId: string, delta: number): 
     const from = group.playerIds.indexOf(playerId);
     if (from < 0) return current;
     return reorderGroupPlayer(current, groupId, from, from + delta);
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Custom sport statistics
-// ---------------------------------------------------------------------------
-
-export function setCustomStats(stats: { id: string; label: string; shortLabel: string }[]): void {
-  edit((current) => {
-    const custom = current.customSport;
-    if (current.sport !== 'custom' || !custom) return current;
-    return { ...current, customSport: makeCustomSport(custom.name, stats, custom.positions) };
   });
 }
 

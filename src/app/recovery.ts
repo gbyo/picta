@@ -1,7 +1,7 @@
 /** Machine-local crash recovery snapshots. Never part of a public document. */
 
 import type { ShowDocument } from '../core/domain.js';
-import { parseShow } from '../core/show-file.js';
+import { inMemoryShowBody, parseShow } from '../core/show-file.js';
 import type { DocumentSession } from './document-lifecycle.js';
 
 export const RECOVERY_FORMAT_VERSION = 1;
@@ -44,7 +44,7 @@ export function hasUnsavedWork(snapshot: RecoverySnapshot): boolean {
 }
 
 export function serializeRecoverySnapshot(snapshot: RecoverySnapshot): string {
-  return `${JSON.stringify(snapshot, null, 2)}\n`;
+  return `${JSON.stringify({ ...snapshot, data: inMemoryShowBody(snapshot.data) }, null, 2)}\n`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

@@ -8,7 +8,7 @@
  */
 
 import { CueQueue, type CueOutcome, type CueQueueState } from '@core/cues.js';
-import type { BoardData, Cue, MediaItem, MediaSet, VolleyballScoreState } from '@core/domain.js';
+import type { BoardData, Cue, MediaItem, MediaSet, ScoreState } from '@core/domain.js';
 import { mediaDurationSeconds } from '@core/media.js';
 import type { ThemeMessage } from '@app/events.js';
 import type { CueContext, OutputHandlers, OutputSettings } from '@app/output-controller.js';
@@ -119,7 +119,7 @@ export class FakeOutput implements OutputPort {
     set: MediaSet,
     settings: OutputSettings,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): Promise<boolean> {
     this.#record('begin', set, settings, board, score);
     this.stop('user', false);
@@ -163,7 +163,7 @@ export class FakeOutput implements OutputPort {
       reason === 'initial-content-not-ready'
         ? 'Initial media did not finish loading. Nothing was shown.'
         : reason === 'screen-not-ready'
-          ? 'The Screen did not finish loading. Nothing was shown.'
+          ? 'The Layout did not finish loading. Nothing was shown.'
           : 'The output window did not finish starting.',
     );
     return false;
@@ -220,7 +220,7 @@ export class FakeOutput implements OutputPort {
   applyScreen(
     screen: NonNullable<OutputSettings['screen']>,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): void {
     this.#record('applyScreen', screen, board, score);
     if (!this.#active) return;
@@ -236,7 +236,7 @@ export class FakeOutput implements OutputPort {
   setBoard(data: BoardData): void {
     this.#record('setBoard', data);
   }
-  setScore(data: VolleyballScoreState): void {
+  setScore(data: ScoreState): void {
     this.#record('setScore', data);
   }
   setTheme(theme: ThemeMessage): void {

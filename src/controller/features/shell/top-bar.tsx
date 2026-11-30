@@ -167,7 +167,7 @@ export function TopBar() {
       </div>
       <ModeSwitcher />
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-        <Hint label="Search commands, players and Screens" keys={[mod, 'K']} side="bottom">
+        <Hint label="Search commands, players and Layouts" keys={[mod, 'K']} side="bottom">
           <Button
             variant="ghost"
             size="icon-lg"

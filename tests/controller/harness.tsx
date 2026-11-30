@@ -60,7 +60,8 @@ export function sampleTeam(): Team {
     media: index === 1 ? { introVideo: { path: '/media/bea.mp4' } } : {},
   }));
   return {
-    version: 1,
+    version: 2,
+    introOrder: [],
     id: 'team',
     name: 'Wildcats',
     sport: 'volleyball',

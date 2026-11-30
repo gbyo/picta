@@ -10,7 +10,7 @@ import {
   Undo2,
   Volleyball,
 } from 'lucide-react';
-import type { ScoreSide, VolleyballScoreState } from '@core/domain.js';
+import type { ScoreSide, ScoreState, VolleyballScoreState } from '@core/domain.js';
 import {
   isMatchPoint,
   matchSetLimit,
@@ -37,9 +37,18 @@ import { Hint, Keys } from '@/components/picta/hint';
 import { cn } from '@/lib/utils';
 import { usePicta } from '@/state/store';
 import { useScore } from '@/hooks';
-import { endSet, rally, resetMatch, scoreAction, undoScoreAction } from '@/actions/match';
+import {
+  endSet,
+  rally,
+  recolorSide,
+  renameSide,
+  resetMatch,
+  scoreAction,
+  undoScoreAction,
+} from '@/actions/match';
+import { BasketballScoreController } from './basketball-score-controller';
 
-function InlineName({ side, score }: { side: ScoreSide; score: VolleyballScoreState }) {
+export function InlineName({ side, score }: { side: ScoreSide; score: ScoreState }) {
   const [editing, setEditing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -55,7 +64,7 @@ function InlineName({ side, score }: { side: ScoreSide; score: VolleyballScoreSt
         aria-label={`${side === 'home' ? 'Left' : 'Right'} team name`}
         className="h-7 w-full min-w-0 rounded-[4px] border border-accent bg-sunken px-1.5 text-[14px] font-semibold text-fg outline-none"
         onBlur={(event) => {
-          scoreAction({ type: 'team-name', side, value: event.currentTarget.value });
+          renameSide(side, event.currentTarget.value);
           setEditing(false);
         }}
         onKeyDown={(event) => {
@@ -224,6 +233,14 @@ function TeamBlock({
  */
 export function ScoreController() {
   const score = useScore();
+  return score.sport === 'basketball' ? (
+    <BasketballScoreController score={score} />
+  ) : (
+    <VolleyballScoreController score={score} />
+  );
+}
+
+function VolleyballScoreController({ score }: { score: VolleyballScoreState }) {
   const history = usePicta((state) => state.scoreHistory);
   const undoLabel = history.present === score ? undoDescription(history) : null;
   const winner = matchWinner(score);
@@ -407,7 +424,7 @@ function MatchMenu({ score }: { score: VolleyballScoreState }) {
   );
 }
 
-function TeamColorItems({ score }: { score: VolleyballScoreState }) {
+export function TeamColorItems({ score }: { score: ScoreState }) {
   return (
     <div className="flex flex-col gap-1 px-2 py-1">
       <p className="text-[11px] text-fg-faint">Accent colours on the scoreboard</p>
@@ -419,9 +436,7 @@ function TeamColorItems({ score }: { score: VolleyballScoreState }) {
             defaultValue={score[side].primaryColor}
             // Commit once when the picker closes, not on every drag step, so
             // Undo reverses the colour change in one step.
-            onBlur={(event) =>
-              scoreAction({ type: 'team-color', side, value: event.currentTarget.value })
-            }
+            onBlur={(event) => recolorSide(side, event.currentTarget.value)}
             className="h-5 w-7 cursor-pointer rounded-[3px] border border-line-strong bg-transparent p-0"
             aria-label={`${score[side].name} colour`}
           />

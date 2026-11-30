@@ -17,7 +17,7 @@ src/controller/   The React controller.
   shortcuts.ts    The keyboard model and the shortcut table shown in the UI.
   components/ui/  shadcn/ui primitives on Base UI, restyled with Picta's tokens.
   components/picta/  Product primitives: ScreenRender, LayoutGlyph, MediaThumb, Hint, sortable lists.
-  features/       Shell, program rail, and the Console, Media, Roster and Screens workspaces.
+  features/       Shell, program rail, and the Game, Media, Team and Layouts workspaces.
 ```
 
 ## Data flow

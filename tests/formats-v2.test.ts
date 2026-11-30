@@ -158,7 +158,7 @@ describe('picta v2 and v1 migration', () => {
         },
       ],
     });
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.media.kind).toBe('inline');
     expect(migrated.media.data?.imageDurationSeconds).toBe(10);
     expect(migrated.media.data?.transition).toBe('crossfade');

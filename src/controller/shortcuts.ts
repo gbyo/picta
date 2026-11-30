@@ -35,7 +35,7 @@ export const SHORTCUTS: ShortcutInfo[] = [
   { keys: ['Space'], label: 'Next media (when no button has focus)', group: 'Output' },
   { keys: ['←'], label: 'Previous media', group: 'Output' },
   { keys: ['Esc'], label: 'End the cue on air (never stops output)', group: 'Output' },
-  { keys: ['1', '–', '9'], label: 'Switch to Screen 1–9 (arms it while off air)', group: 'Output' },
+  { keys: ['1', '–', '9'], label: 'Switch to Layout 1–9 (arms it while off air)', group: 'Output' },
   { keys: ['Q'], label: 'Point to the left team (they serve)', group: 'Score' },
   { keys: ['P'], label: 'Point to the right team (they serve)', group: 'Score' },
   { keys: ['Z'], label: 'Undo the last score change', group: 'Score' },
@@ -43,7 +43,7 @@ export const SHORTCUTS: ShortcutInfo[] = [
   { keys: [mod.replace('+', ''), 'K'], label: 'Command palette', group: 'Workspace' },
   {
     keys: [mod.replace('+', ''), '1–4'],
-    label: 'Console, Media, Roster, Screens',
+    label: 'Game, Media, Team, Layouts',
     group: 'Workspace',
   },
   { keys: ['?'], label: 'Keyboard shortcuts', group: 'Workspace' },

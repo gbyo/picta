@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { History, TriangleAlert } from 'lucide-react';
-import { allBuiltInSports } from '@core/sports.js';
+import { allSports } from '@core/sports.js';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -167,7 +167,7 @@ function TextBody({ request }: { request: TextRequest }) {
   );
 }
 
-const SPORTS = allBuiltInSports();
+const SPORTS = allSports();
 
 function NewTeamBody() {
   const [details, setDetails] = useState<NewTeamDetails>({
@@ -175,7 +175,6 @@ function NewTeamBody() {
     sport: 'volleyball',
     primary: '#1b4b36',
     secondary: '#ffffff',
-    customName: '',
   });
   const [error, setError] = useState<string | null>(null);
   const submit = (event: FormEvent) => {
@@ -215,15 +214,16 @@ function NewTeamBody() {
           <Label>Sport</Label>
           <Select
             value={details.sport}
-            onValueChange={(value) => setDetails({ ...details, sport: String(value) })}
+            onValueChange={(value) =>
+              setDetails({
+                ...details,
+                sport: value === 'basketball' ? 'basketball' : 'volleyball',
+              })
+            }
           >
             <SelectTrigger className="w-full" aria-label="Sport">
               <SelectValue>
-                {(value: string) =>
-                  value === 'custom'
-                    ? 'Custom sport'
-                    : (SPORTS.find((sport) => sport.id === value)?.name ?? value)
-                }
+                {(value: string) => SPORTS.find((sport) => sport.id === value)?.name ?? value}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -232,7 +232,6 @@ function NewTeamBody() {
                   {sport.name}
                 </SelectItem>
               ))}
-              <SelectItem value="custom">Custom sport</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -252,26 +251,11 @@ function NewTeamBody() {
           </div>
         </div>
       </div>
-      {details.sport === 'custom' ? (
-        <div className="grid gap-1.5">
-          <Label htmlFor="custom-name">Sport name</Label>
-          <Input
-            id="custom-name"
-            value={details.customName ?? ''}
-            placeholder="e.g. Ultimate"
-            onChange={(event) => setDetails({ ...details, customName: event.currentTarget.value })}
-          />
-          <p className="text-[11.5px] text-fg-faint">
-            You add the statistics you want to count in Roster.
-          </p>
-        </div>
-      ) : (
-        preset && (
-          <p className="text-[11.5px] text-fg-faint">
-            Counts {preset.stats.map((stat) => stat.label.toLocaleLowerCase()).join(', ')}. Starts
-            with {preset.defaultGroups.map((group) => group.name).join(' and ')} groups.
-          </p>
-        )
+      {preset && (
+        <p className="text-[11.5px] text-fg-faint">
+          Counts {preset.stats.map((stat) => stat.label.toLocaleLowerCase()).join(', ')}. Starts
+          with {preset.defaultGroups.map((group) => group.name).join(' and ')} groups.
+        </p>
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={() => cancelCurrent()}>Cancel</Button>

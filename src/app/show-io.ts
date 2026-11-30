@@ -6,7 +6,8 @@ import {
   migratePictaV1,
   parseShow,
   resolveShowPaths,
-  serializePictaV3,
+  reconcileScoreSport,
+  serializeShow,
   validateShowEventReferences,
 } from '../core/show-file.js';
 import type { MediaResource, ShowDocument } from '../core/domain.js';
@@ -128,7 +129,7 @@ async function hydrateLinkedResources(show: ShowDocument, style: PathStyle): Pro
     if (loaded.ok) next = { ...next, team: { ...next.team, data: loaded.data } };
   }
   if (next.team?.data) next = { ...next, team: await refreshTeam(next.team) };
-  return next;
+  return reconcileScoreSport(next);
 }
 
 export type ShowOpenResult =
@@ -171,10 +172,14 @@ export async function openShowDocument(
       const parsed = parseShow(text);
       if (!parsed.ok) return { ok: false, message: parsed.message };
       data = resolveShowPaths(parsed.value, filePath, style);
-      migratedFromV1 = version !== 3;
+      migratedFromV1 = version !== 4;
     }
     data = await hydrateLinkedResources(data, style);
-    const eventReferenceError = validateShowEventReferences(data.event, data.team?.data);
+    const eventReferenceError = validateShowEventReferences(
+      data.event,
+      data.team?.data,
+      data.opponent.kind === 'team' ? data.opponent.resource.data : undefined,
+    );
     if (eventReferenceError) return { ok: false, message: eventReferenceError };
     const screenReferenceCheck = validateScreens(data.screens, data.defaultScreenId);
     if (!screenReferenceCheck.ok) return { ok: false, message: screenReferenceCheck.message };
@@ -203,7 +208,7 @@ export async function saveShowDocument(
   style: PathStyle,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await native().writeDocument(filePath, serializePictaV3(data, filePath, style));
+    await native().writeDocument(filePath, serializeShow(data, filePath, style));
     return { ok: true };
   } catch (error) {
     return { ok: false, message: String(error) };

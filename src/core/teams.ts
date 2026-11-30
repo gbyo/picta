@@ -1,12 +1,7 @@
 /** Pure team, player and reusable-group operations. */
 
 import type { MediaRef, Player, PlayerGroup, Team } from './domain.js';
-import {
-  defaultGroupsForSport,
-  getSportDefinition,
-  makeCustomSport,
-  type CustomSportDefinition,
-} from './sports.js';
+import { defaultGroupsForSport, sportDefinition, type SportId } from './sports.js';
 
 let idCounter = 0;
 
@@ -43,24 +38,20 @@ export function makeGroup(
 
 export function createTeam(
   name: string,
-  sport: string,
+  sport: SportId,
   primary = '#111111',
   secondary = '#ffffff',
-  customSport?: CustomSportDefinition,
   id = opaqueId('team'),
 ): Team {
-  const portableCustom =
-    sport === 'custom' ? (customSport ?? makeCustomSport('Custom', [])) : undefined;
-  const definition = getSportDefinition(sport, portableCustom);
   return {
-    version: 1,
+    version: 2,
     id,
     name: name.trim() || 'Untitled Team',
-    sport: definition.id,
+    sport,
     colors: { primary, secondary },
     players: [],
-    groups: defaultGroupsForSport(definition),
-    ...(definition.id === 'custom' && portableCustom ? { customSport: portableCustom } : {}),
+    groups: defaultGroupsForSport(sportDefinition(sport)),
+    introOrder: [],
   };
 }
 
@@ -85,6 +76,7 @@ export function removePlayer(team: Team, playerId: string): Team {
   return {
     ...team,
     players: team.players.filter((player) => player.id !== playerId),
+    introOrder: team.introOrder.filter((id) => id !== playerId),
     groups: team.groups.map((group) => ({
       ...group,
       playerIds: group.playerIds.filter((id) => id !== playerId),
@@ -178,7 +170,9 @@ export function groupPlayers(
     .filter((player): player is Player => player !== undefined);
 }
 
-export function validateTeamReferences(team: Pick<Team, 'players' | 'groups'>): string | null {
+export function validateTeamReferences(
+  team: Pick<Team, 'players' | 'groups'> & Partial<Pick<Team, 'introOrder'>>,
+): string | null {
   const playerIds = new Set<string>();
   for (const player of team.players) {
     if (playerIds.has(player.id)) return `Duplicate player id "${player.id}".`;
@@ -204,7 +198,19 @@ export function validateTeamReferences(team: Pick<Team, 'players' | 'groups'>): 
       return `Group "${group.name}" exceeds its maximum player count.`;
     }
   }
+  const introduced = new Set<string>();
+  for (const playerId of team.introOrder ?? []) {
+    if (!playerIds.has(playerId)) return 'The intro order references a missing player.';
+    if (introduced.has(playerId)) return 'The intro order references a player twice.';
+    introduced.add(playerId);
+  }
   return null;
+}
+
+/** Set the starting-lineup intro order, keeping only known players once each. */
+export function setIntroOrder(team: Team, playerIds: readonly string[]): Team {
+  const known = new Set(team.players.map((player) => player.id));
+  return { ...team, introOrder: [...new Set(playerIds)].filter((id) => known.has(id)) };
 }
 
 export function cloneTeam(team: Team): Team {

@@ -405,7 +405,7 @@ function PlayerInspector({
           onClick={() => removePlayer(player.id)}
         >
           <Trash2 />
-          Remove from Roster
+          Remove from Team
         </Button>
       </section>
     </div>

@@ -114,7 +114,7 @@ describe('screens workspace', () => {
     act(() =>
       setState({ mode: 'screens', editingScreenId: 'media-score', selectedPanelId: 'panel-right' }),
     );
-    expect(await screen.findByText(/This Screen is on air/)).toBeInTheDocument();
+    expect(await screen.findByText(/This Layout is on air/)).toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Panel content' });
     await userEvent.setup().click(within(group).getByRole('button', { name: 'Stats' }));
     const applied = app.platform.output.callsTo('applyScreen').at(-1)!;
@@ -135,7 +135,7 @@ describe('screens workspace', () => {
     act(() => setState({ mode: 'screens', editingScreenId: 'full-stats' }));
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Delete' }));
     expect(getState().doc.show.data.screens.map((item) => item.id)).not.toContain('full-stats');
-    const toast = await findToast(/Deleted the Screen Full Stats/);
+    const toast = await findToast(/Deleted the Layout Full Stats/);
     await userEvent.setup().click(within(toast).getByRole('button', { name: 'Undo' }));
     expect(getState().doc.show.data.screens.map((item) => item.id)).toContain('full-stats');
   });

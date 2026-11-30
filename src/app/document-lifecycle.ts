@@ -7,7 +7,8 @@
  */
 
 import type { MediaSet, ShowDocument, Team } from '../core/domain.js';
-import { defaultVolleyballScore } from '../core/score.js';
+import { defaultScore } from '../core/score.js';
+import { opponentScoreTeam } from '../core/show-file.js';
 import type { ResourceOpenResult } from './resource-io.js';
 import type { ShowOpenResult } from './show-io.js';
 
@@ -125,7 +126,16 @@ export function replaceTeamInSession(
       data: {
         ...current.show.data,
         team: { kind: 'file', path: result.filePath, data: result.data },
-        event: { stats: {}, liveGroups: {}, score: defaultVolleyballScore(result.data) },
+        event: {
+          stats: {},
+          liveGroups: {},
+          score: defaultScore(
+            result.data.sport,
+            result.data,
+            current.show.data.teamSide,
+            opponentScoreTeam(current.show.data),
+          ),
+        },
       },
     },
     teamFilePath: result.filePath,

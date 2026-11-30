@@ -7,6 +7,7 @@
  * than replacing it.
  */
 
+import type { SportId } from '@core/sports.js';
 import { createStore, useStore } from 'zustand';
 
 export type Tone = 'default' | 'danger' | 'live';
@@ -46,10 +47,9 @@ export interface RecoveryRequest {
 
 export interface NewTeamDetails {
   name: string;
-  sport: string;
+  sport: SportId;
   primary: string;
   secondary: string;
-  customName?: string;
 }
 
 export interface NewTeamRequest {

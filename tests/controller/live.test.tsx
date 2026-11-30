@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { VolleyballScoreState } from '../../src/core/domain.js';
 import { getState } from '../../src/controller/state/store.js';
 import { goLiveFromUi, sampleShow, startApp, type Started } from './harness.js';
 
@@ -12,7 +13,7 @@ afterEach(() => {
 });
 
 function score() {
-  return getState().doc.show.data.event.score!;
+  return getState().doc.show.data.event.score as VolleyballScoreState;
 }
 
 describe('Screen switching', () => {
@@ -138,7 +139,11 @@ describe('volleyball score', () => {
 
   it('ends a regulation set immediately and offers Undo', async () => {
     const show = sampleShow();
-    show.event.score = { ...show.event.score!, homePoints: 25, awayPoints: 23 };
+    show.event.score = {
+      ...(show.event.score as VolleyballScoreState),
+      homePoints: 25,
+      awayPoints: 23,
+    };
     app = await startApp({ show });
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'End set 1' }));
@@ -148,7 +153,11 @@ describe('volleyball score', () => {
 
   it('warns and confirms before an unusual set finish', async () => {
     const show = sampleShow();
-    show.event.score = { ...show.event.score!, homePoints: 12, awayPoints: 9 };
+    show.event.score = {
+      ...(show.event.score as VolleyballScoreState),
+      homePoints: 12,
+      awayPoints: 9,
+    };
     app = await startApp({ show });
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'End set 1' }));
@@ -166,7 +175,7 @@ describe('volleyball score', () => {
   it('keeps the final score visible and stops accepting points when the match is won', async () => {
     const show = sampleShow();
     show.event.score = {
-      ...show.event.score!,
+      ...(show.event.score as VolleyballScoreState),
       homeSets: 2,
       homePoints: 25,
       awayPoints: 20,
@@ -184,7 +193,11 @@ describe('volleyball score', () => {
 
   it('asks before resetting the match', async () => {
     const show = sampleShow();
-    show.event.score = { ...show.event.score!, homeSets: 1, homePoints: 4 };
+    show.event.score = {
+      ...(show.event.score as VolleyballScoreState),
+      homeSets: 1,
+      homePoints: 4,
+    };
     app = await startApp({ show });
     const user = userEvent.setup();
     screen.getByRole('button', { name: 'Match options' }).focus();

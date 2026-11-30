@@ -1,3 +1,4 @@
+import { teamReadOnlyReason } from '@core/team-file.js';
 import { useState } from 'react';
 import {
   ChevronDown,
@@ -7,7 +8,6 @@ import {
   FolderSearch,
   ListOrdered,
   Save,
-  ChartColumn,
   Users,
 } from 'lucide-react';
 import { basename } from '@core/paths.js';
@@ -28,7 +28,6 @@ import { createNewTeam, openTeam, reveal, saveTeam } from '@/actions/document';
 import { locateMissingTeamMedia, renameTeam, setTeamColor } from '@/actions/team';
 import { PlayersPane } from './players-pane';
 import { GroupsPane } from './groups-pane';
-import { CustomStatsPane } from './custom-stats-pane';
 import { PasteRosterDialog } from './paste-roster-dialog';
 
 function TeamName({ name }: { name: string }) {
@@ -158,6 +157,7 @@ export function RosterWorkspace() {
       </EmptyState>
     );
 
+  const readOnly = teamReadOnlyReason(team);
   const missingMedia = team.players.filter(
     (player) => player.media.photo?.missing || player.media.introVideo?.missing,
   ).length;
@@ -184,6 +184,14 @@ export function RosterWorkspace() {
           <TeamMenu />
         </div>
       </div>
+      {readOnly && (
+        <p
+          role="status"
+          className="border-b border-line bg-warn-soft px-3 py-1.5 text-[12px] text-warn"
+        >
+          {readOnly}
+        </p>
+      )}
       <Tabs
         value={tab}
         onValueChange={(value) => setTab(value as typeof tab)}
@@ -199,12 +207,6 @@ export function RosterWorkspace() {
             Groups
             <span className="text-fg-faint tabular">{team.groups.length}</span>
           </TabsTrigger>
-          {team.sport === 'custom' && (
-            <TabsTrigger value="stats">
-              <ChartColumn />
-              Statistics
-            </TabsTrigger>
-          )}
         </TabsList>
         <TabsContent value="players" className="min-h-0">
           <PlayersPane />
@@ -212,11 +214,6 @@ export function RosterWorkspace() {
         <TabsContent value="groups" className="min-h-0">
           <GroupsPane />
         </TabsContent>
-        {team.sport === 'custom' && (
-          <TabsContent value="stats" className="min-h-0">
-            <CustomStatsPane />
-          </TabsContent>
-        )}
       </Tabs>
       <PasteRosterDialog open={pasting} onOpenChange={setPasting} />
     </div>

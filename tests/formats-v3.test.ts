@@ -2,21 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultShowDocument,
   parsePictaV2,
-  parsePictaV3,
-  serializePictaV3,
+  parsePictaV4,
+  serializeShow,
 } from '../src/core/show-file.js';
 import { FULL_LAYOUT } from '../src/core/layouts.js';
 import { defaultMediaSet } from '../src/core/media.js';
 
 describe('picta v3', () => {
-  it('round-trips v3 and writes only Screens', () => {
+  it('round-trips v4 and writes only Screens', () => {
     const source = defaultShowDocument();
-    const text = serializePictaV3(source, '/shows/game.picta', 'posix');
+    const text = serializeShow(source, '/shows/game.picta', 'posix');
     const body = JSON.parse(text) as Record<string, unknown>;
-    expect(body['version']).toBe(3);
+    expect(body['version']).toBe(4);
     expect(body['screens']).toBeDefined();
     expect(body['scenes']).toBeUndefined();
-    const parsed = parsePictaV3(text);
+    const parsed = parsePictaV4(text);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) expect(parsed.value.screens).toEqual(source.screens);
   });
@@ -33,7 +33,7 @@ describe('picta v3', () => {
     );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    expect(parsed.value.version).toBe(3);
+    expect(parsed.value.version).toBe(4);
     expect(parsed.value.screens[0]?.panels[0]?.content.kind).toBe('media');
     expect(parsed.value.event.score).toMatchObject({ homePoints: 0, awayPoints: 0, setNumber: 1 });
   });

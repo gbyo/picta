@@ -6,7 +6,7 @@ Picta is a free, offline-first desktop application for running media, scoring, p
 
 Built primarily with **Sideline Interactive LED scorer's tables** in mind, Picta gives schools and athletic programs a modern way to manage what fans see courtside, without relying on a cloud service or an internet connection.
 
-From sponsor rotations between plays to live volleyball scoring and player introductions, everything is controlled from one operator console.
+From sponsor rotations between plays to live volleyball and basketball scoring and player introductions, everything is controlled from one operator console.
 
 ## What Picta does
 
@@ -24,7 +24,7 @@ Picta is designed for the wide, short display formats commonly found on LED scor
 
 Picta opens directly into a single production workspace. The goal is simple: an operator should be able to run an entire game without navigating between disconnected windows or losing sight of what's on the table.
 
-The interface is organized into four workspaces: **Console, Media, Roster, and Screens**.
+The interface is organized into four workspaces: **Game, Media, Team, and Layouts**. Picta supports volleyball and basketball.
 
 A persistent program monitor remains visible as you move between them.
 
@@ -44,9 +44,9 @@ Press **Go Live** to start presenting on the selected external display. When Pic
 
 Stopping a player introduction or switching content does not stop the overall display output.
 
-### Console
+### Game
 
-The Console is the primary workspace during a game.
+The Game workspace is the primary workspace during a game.
 
 **Volleyball scoring**
 
@@ -55,6 +55,10 @@ Each team has a large point control, accessible by mouse, touch, or keyboard.
 Picta handles rally scoring, service possession, set results, and match progression. Operators can correct individual points or undo the last score action without accidentally modifying unrelated state.
 
 Set point, match point, and final results are clearly indicated. The final score remains visible after the match ends.
+
+**Basketball scoring**
+
+Each team has +1, +2 and +3 controls, team fouls with the bonus indicated, timeouts left, and the possession arrow. Next Period moves to the next quarter (or half) and into overtime, and team fouls start again at zero. A player's basket or foul entered in the statistics deck moves the team score or team fouls in the same step, and Undo reverses both together.
 
 **Live player statistics**
 
@@ -84,7 +88,7 @@ Media files are stored locally. Missing files can be identified and relinked, wh
 
 Rotations can be stored inside a show or saved separately as reusable `.pictaset` files.
 
-### Roster
+### Team
 
 Build and manage reusable team rosters for scoring, statistics, and introductions.
 
@@ -94,13 +98,13 @@ Each player can have a number, name, photo, introduction video, statistics, and 
 
 Groups make it possible to organize starters, substitutes, or other custom sequences. Their order can be adjusted for introductions.
 
-Custom sports can define their own tracked statistics, while complete teams can be saved as reusable `.pictateam` files.
+Complete teams, including their logo, short name and starting-lineup intro order, can be saved as reusable `.pictateam` files. Teams of other sports made by older versions of Picta open read-only.
 
-### Screens
+### Layouts
 
-A Screen defines how content is arranged across the scorer's table.
+A Layout defines how content is arranged across the scorer's table.
 
-Each Screen can contain up to four non-overlapping panels displaying:
+Each Layout can contain up to four non-overlapping panels displaying:
 
 - Media
 - Score
@@ -115,7 +119,7 @@ Optional safe-area guides help account for display boundaries.
 
 A media rotation can appear in only one panel at a time. Changing its placement moves the rotation rather than duplicating it.
 
-Screens can be switched during a show using the Screen switcher or keyboard shortcuts. Editing the currently active Screen updates the live output immediately, with a warning in the editor.
+Layouts can be switched during a show using the Layout switcher or keyboard shortcuts. Editing the currently active Layout updates the live output immediately, with a warning in the editor.
 
 Imported legacy layouts remain unchanged until a new template is selected.
 
@@ -123,18 +127,18 @@ Imported legacy layouts remain unchanged until a new template is selected.
 
 Picta is designed to be operated quickly during live events, including when the operator is managing scoring and media simultaneously.
 
-| Shortcut | Action |
-|---|---|
-| `Space` / `→` | Next media item |
-| `←` | Previous media item |
-| `Q` / `P` | Add a point to the left / right team |
-| `Z` | Undo the last score action |
-| `Shift+Z` | Undo the last statistic action |
-| `Esc` | End the active cue |
-| `1`–`9` | Switch to Screen 1–9 |
-| `Cmd/Ctrl+K` | Open the command palette |
-| `Cmd+1`–`Cmd+4` | Switch workspaces |
-| `?` | Show all keyboard shortcuts |
+| Shortcut        | Action                               |
+| --------------- | ------------------------------------ |
+| `Space` / `→`   | Next media item                      |
+| `←`             | Previous media item                  |
+| `Q` / `P`       | Add a point to the left / right team |
+| `Z`             | Undo the last score action           |
+| `Shift+Z`       | Undo the last statistic action       |
+| `Esc`           | End the active cue                   |
+| `1`–`9`         | Switch to Screen 1–9                 |
+| `Cmd/Ctrl+K`    | Open the command palette             |
+| `Cmd+1`–`Cmd+4` | Switch workspaces                    |
+| `?`             | Show all keyboard shortcuts          |
 
 Shortcuts are suppressed while typing or interacting with dialogs, menus, and popovers. Space advances media only when no button has focus.
 
@@ -164,7 +168,7 @@ Picta uses a staged output startup process:
 
 If startup fails, Picta remains OFF AIR and explains the problem.
 
-During operation, session and playback identifiers prevent delayed renderer events from affecting a newer show state. Media playback can continue across Screens that share the same media panel, and cues are cleaned up when their destination panel disappears.
+During operation, session and playback identifiers prevent delayed renderer events from affecting a newer show state. Media playback can continue across Layouts that share the same media panel, and cues are cleaned up when their destination panel disappears.
 
 If the audience display disconnects, Picta closes the output rather than moving it to an unintended monitor. It only reselects a display when it can identify the original device.
 
@@ -172,17 +176,17 @@ If the audience display disconnects, Picta closes the output rather than moving 
 
 Picta uses local files so a complete production can be prepared, saved, copied, and reused without depending on an online account.
 
-| Format | Purpose |
-|---|---|
-| `.picta` | Complete show containing event configuration and content references |
-| `.pictateam` | Reusable team rosters |
-| `.pictaset` | Reusable media rotations |
+| Format       | Purpose                                                             |
+| ------------ | ------------------------------------------------------------------- |
+| `.picta`     | Complete show containing event configuration and content references |
+| `.pictateam` | Reusable team rosters                                               |
+| `.pictaset`  | Reusable media rotations                                            |
 
-Show files use format version 3. Older v1 and v2 shows are migrated in memory and rewritten only when saved.
+Show files use format version 4, with a home and an away side that are each a team or a Quick Opponent. Older v1 to v3 shows are migrated in memory and rewritten only when saved. Team files use format version 2.
 
 File format documentation:
 
-- [Show format](docs/picta-format-v3.md)
+- [Show format](docs/picta-format-v4.md)
 - [Team format](docs/pictateam-format.md)
 - [Media set format](docs/pictaset-format.md)
 

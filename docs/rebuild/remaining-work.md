@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4`. Status as of 2026-11-30. Phases 1 and 2 are committed; Phase 3 is in progress; nothing from Phase 4 onward has started. `src-tauri/` and all Tauri code are still in the tree on purpose: Tauri is not removed until Phase 3 parity is judged done.
+Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4 and 5 are done; Phase 3 has the open items below; Phases 6 to 10 have not started.
 
 ## Done
 
@@ -32,9 +32,18 @@ Verified locally: `npm run verify` (370 tests), `go vet`, `go test`, production 
 
 Not verified: the GitHub workflows have never run (YAML only passes a prettier check); the Linux tarball has only been built for arm64 in the container, not x86_64; the Windows executable has never been run; DMG is not notarized; Windows has no embedded icon or manifest yet.
 
-## Phases 5 to 10 (not started)
+## Phase 5: domain simplification (done)
 
-5 domain simplification (Volleyball and Basketball only; rename Console to Game, Roster to Team, Screens to Layouts), 6 shell redesign, 7 sport workflows and controllers, 8 starting lineup editor and runner (`.pictateam` v2, `.picta` v4 with migrations), 9 Media/Team/Layouts redesign, 10 polish (1280x720, visual QA, accessibility, performance). See the original brief and `phase-1-baseline.md` for the plan. Check in with the user at each phase boundary.
+- Sports are `volleyball | basketball`. Soccer, football, baseball, softball, the custom sport and the custom-statistics UI are gone.
+- Basketball score model (`src/core/basketball.ts`): points, quarters or halves with overtime labels, possession arrow, team fouls per period with bonus, timeouts. `src/core/game-log.ts` keeps one undo history so a player's basket or foul and the team score or team fouls change and undo together. The controller has a basketball score panel, the statistics deck routes basketball points and fouls through the game log, and the audience scoreboard renders basketball.
+- `.pictateam` v2: `shortName`, `logo`, `introOrder`, `opener`, `closer`. v1 volleyball/basketball teams upgrade in memory (intro order from the starting group). v1 teams of a dropped sport open read-only with a message, edits are refused, and they are written back unchanged as v1. Fixtures in `tests/fixtures/teams`.
+- `.picta` v4: `home`/`away` sides, each a team resource or a Quick Opponent. v1 to v3 migrate in memory; a basketball team's old volleyball score becomes a basketball score. Recovery snapshots use the v4 shape (this also fixes recovery of inline teams with player photos, which failed to parse before).
+- Interface names: Console → Game, Roster → Team, Screens → Layouts (labels only; code ids and the file's `screens` key are unchanged).
+- Not done in Phase 5: an editor for Quick Opponent short name or for choosing a full opponent team (the opponent's name and colour follow the scoreboard), editors for team logo/short name/opener/closer/intro order (Phase 8/9), and a visual check of the basketball panel in a real window.
+
+## Phases 6 to 10 (not started)
+
+6 shell redesign, 7 sport workflows and controllers, 8 starting lineup editor and runner (`.pictateam` v2, `.picta` v4 with migrations), 9 Media/Team/Layouts redesign, 10 polish (1280x720, visual QA, accessibility, performance). See the original brief and `phase-1-baseline.md` for the plan. Check in with the user at each phase boundary.
 
 ## How to run the Linux checks
 

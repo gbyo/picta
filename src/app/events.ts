@@ -1,6 +1,6 @@
 /** Event names exchanged between the controller and the presentation window. */
 
-import type { BoardData, Cue, LayoutNode, Screen, VolleyballScoreState } from '../core/domain.js';
+import type { BoardData, Cue, LayoutNode, Screen, ScoreState } from '../core/domain.js';
 import type { ZoneRect } from '../core/layouts.js';
 import type { BoardRow as LegacyBoardRow } from '../core/lineup.js';
 import type { ImageSizing, Layout, Transition } from '../core/types.js';
@@ -118,7 +118,7 @@ export interface ScreenReadyMessage {
 
 export interface ScoreMessage {
   sessionToken: number;
-  data: VolleyballScoreState;
+  data: ScoreState;
 }
 
 export interface LayoutEditZone extends ZoneRect {

@@ -54,7 +54,7 @@ import type {
   LayoutNode,
   PanelContent,
   ScreenPanel,
-  VolleyballScoreState,
+  ScoreState,
   ZoneRole,
 } from './core/domain.js';
 import type { BoardRow as LegacyBoardRow } from './core/lineup.js';
@@ -560,7 +560,7 @@ function renderBoard(renderer: ZoneRenderer, data: BoardData): void {
   }
 }
 
-function renderScore(renderer: ZoneRenderer, score: VolleyballScoreState): void {
+function renderScore(renderer: ZoneRenderer, score: ScoreState): void {
   const shell = renderer.board;
   if (!shell) return;
   shell.className = 'scoreboard-shell';

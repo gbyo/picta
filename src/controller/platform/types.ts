@@ -17,7 +17,7 @@ import type {
   MediaSet,
   ShowDocument,
   Team,
-  VolleyballScoreState,
+  ScoreState,
 } from '@core/domain.js';
 import type { DisplayInfo } from '@core/monitors.js';
 import type { PathStyle } from '@core/paths.js';
@@ -57,17 +57,17 @@ export interface OutputPort {
     set: MediaSet,
     settings: OutputSettings,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): Promise<boolean>;
   stop(reason?: OutputStopReason, notify?: boolean): void;
   abandon(): void;
   applyScreen(
     screen: NonNullable<OutputSettings['screen']>,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): void;
   setBoard(data: BoardData): void;
-  setScore(data: VolleyballScoreState): void;
+  setScore(data: ScoreState): void;
   setTheme(theme: ThemeMessage): void;
   next(): void;
   previous(): void;

@@ -64,7 +64,7 @@ const BEGIN_FAILURES: Record<string, { title: string; detail: string }> = {
     detail: 'The presentation window became unavailable while starting. Nothing was shown.',
   },
   'screen-not-ready': {
-    title: 'The Screen did not finish loading',
+    title: 'The Layout did not finish loading',
     detail: 'Its panels never reported ready, so nothing was shown.',
   },
   'initial-content-not-ready': {

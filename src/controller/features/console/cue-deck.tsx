@@ -305,7 +305,7 @@ export function CueDeck() {
   if (!team)
     return (
       <EmptyState icon={<Users />} title="No team in this show">
-        Create or open a team in Roster to present player cards, intro videos and lineups.
+        Create or open a team on the Team tab to present player cards, intro videos and lineups.
       </EmptyState>
     );
   if (manual) return <ManualSession />;

@@ -42,7 +42,7 @@ import type {
   MediaItem,
   MediaSet,
   Screen,
-  VolleyballScoreState,
+  ScoreState,
 } from '../core/domain.js';
 import { layoutZones, zoneIdForRole } from '../core/layouts.js';
 import { CueQueue, type CueOutcome, type CueQueueState } from '../core/cues.js';
@@ -234,7 +234,7 @@ export class OutputController {
     set: MediaSet,
     settings: OutputSettings,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): Promise<boolean> {
     this.stop('user', false);
     this.#lastBeginFailure = null;
@@ -269,7 +269,7 @@ export class OutputController {
         if (sessionToken !== this.#sessionToken) return false;
         if (!mounted) {
           this.#lastBeginFailure = 'screen-not-ready';
-          this.#handlers.onWarning('The Screen did not finish loading. Nothing was shown.');
+          this.#handlers.onWarning('The Layout did not finish loading. Nothing was shown.');
           this.#cleanupFailedStart();
           return false;
         }
@@ -417,14 +417,14 @@ export class OutputController {
     void this.#bus.emit(EVENT_BOARD, message).catch(() => undefined);
   }
 
-  setScore(data: VolleyballScoreState): void {
+  setScore(data: ScoreState): void {
     if (!this.#active) return;
     const message: ScoreMessage = { sessionToken: this.#sessionToken, data };
     void this.#bus.emit(EVENT_SCORE, message).catch(() => undefined);
   }
 
   /** Switch compositions without touching the media playback machine. */
-  applyScreen(screen: Screen, board?: BoardData, score?: VolleyballScoreState): void {
+  applyScreen(screen: Screen, board?: BoardData, score?: ScoreState): void {
     if (!this.#active || this.#editing || !this.#settings) return;
     const previousMedia = this.#settings.screen?.panels.find(
       (panel) => panel.content.kind === 'media',
@@ -469,7 +469,7 @@ export class OutputController {
           if (request) this.#dispatchMedia(request);
         }
       })
-      .catch(() => this.#handlers.onWarning('The Screen could not be switched.'));
+      .catch(() => this.#handlers.onWarning('The Layout could not be switched.'));
   }
 
   next(): void {

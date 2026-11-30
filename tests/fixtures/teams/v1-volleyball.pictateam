@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "team-wildcats",
+  "name": "Wildcats",
+  "sport": "volleyball",
+  "colors": { "primary": "#0f6b46", "secondary": "#ffffff" },
+  "players": [
+    { "id": "p1", "number": "1", "name": "Ana", "position": "S", "media": { "photo": "Photos/ana.png" } },
+    { "id": "p2", "number": "7", "name": "Bea", "media": { "introVideo": "Intros/bea.mp4" } },
+    { "id": "p3", "number": "12", "name": "Cy", "media": {} }
+  ],
+  "groups": [
+    { "id": "starting-lineup", "name": "Starting Lineup", "playerIds": ["p3", "p1"], "maxPlayers": 6 },
+    { "id": "on-court", "name": "On Court", "playerIds": ["p1", "p2"], "maxPlayers": 6 }
+  ]
+}

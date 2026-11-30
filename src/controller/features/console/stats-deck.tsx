@@ -334,19 +334,19 @@ export function StatsDeck() {
   if (!team || !definition)
     return (
       <EmptyState icon={<Users />} title="No team in this show">
-        Create or open a team in Roster to record live statistics and present players.
+        Create or open a team on the Team tab to record live statistics and present players.
       </EmptyState>
     );
   if (definition.stats.length === 0)
     return (
       <EmptyState icon={<Users />} title={`${definition.name} has no statistics yet`}>
-        Add statistics to this custom sport in Roster.
+        Picta now supports volleyball and basketball only, so this team has no statistics.
       </EmptyState>
     );
   if (!group)
     return (
       <EmptyState icon={<Users />} title="This team has no groups">
-        Add a group in Roster, such as the players on the floor.
+        Add a group on the Team tab, such as the players on the floor.
       </EmptyState>
     );
 

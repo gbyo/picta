@@ -44,15 +44,33 @@ export interface TeamColors {
 }
 
 export interface Team {
-  version: 1;
+  version: 2;
   id: string;
   name: string;
-  sport: string;
+  /** Up to six characters for tight score panels, e.g. "WILD". */
+  shortName?: string;
+  sport: import('./sports.js').SportId;
   colors: TeamColors;
+  logo?: MediaRef;
   players: Player[];
   groups: PlayerGroup[];
-  /** Only present for a portable custom sport. */
-  customSport?: import('./sports.js').CustomSportDefinition;
+  /** Player ids in the order the starting lineup is introduced. */
+  introOrder: string[];
+  /** Played before the first player of the lineup intro. */
+  opener?: MediaRef;
+  /** Played after the last player of the lineup intro. */
+  closer?: MediaRef;
+  /**
+   * Runtime only. Set when a version 1 file uses a sport this Picta no longer
+   * supports; such a team is read-only and is written back unchanged as v1.
+   */
+  legacy?: LegacyTeamSport;
+}
+
+export interface LegacyTeamSport {
+  sport: string;
+  /** The v1 custom sport block, kept verbatim so it round-trips. */
+  customSport?: unknown;
 }
 
 export type RawPlayerStats = Record<string, number>;
@@ -63,7 +81,7 @@ export interface EventState {
   /** Live group overrides such as the current on-court or on-field players. */
   liveGroups: Record<string, string[]>;
   /** Match state belongs to a show/event, never to a reusable team file. */
-  score?: VolleyballScoreState;
+  score?: ScoreState;
 }
 
 export interface MediaItem {
@@ -165,6 +183,31 @@ export interface VolleyballScoreState {
   matchFormat: MatchFormat;
 }
 
+/** Basketball event state. The operator drives periods, fouls and timeouts. */
+export interface BasketballScoreState {
+  sport: 'basketball';
+  home: ScoreTeamState;
+  away: ScoreTeamState;
+  homePoints: number;
+  awayPoints: number;
+  /** 1-based. Periods past `regulationPeriods` are overtimes. */
+  period: number;
+  regulationPeriods: 2 | 4;
+  /** Alternating-possession arrow; null when not shown. */
+  possession: ScoreSide | null;
+  /** Team fouls in the current period. */
+  homeFouls: number;
+  awayFouls: number;
+  /** The opponent shoots bonus free throws from this many team fouls. */
+  bonusFouls: number;
+  homeTimeouts: number;
+  awayTimeouts: number;
+  /** Timeouts each team starts the game with. */
+  timeoutsPerGame: number;
+}
+
+export type ScoreState = VolleyballScoreState | BasketballScoreState;
+
 /** A reusable output composition and its live-board/background choices. */
 export interface Scene {
   id: string;
@@ -174,16 +217,32 @@ export interface Scene {
   background: ShowBackground;
 }
 
+/** An opponent entered by name only, without a roster file. */
+export interface QuickOpponent {
+  name: string;
+  /** Up to six characters for tight score panels. */
+  shortName?: string;
+  color: string;
+}
+
+/** The other side of the scoreboard: a full team resource or a Quick Opponent. */
+export type OpponentSlot =
+  { kind: 'quick'; opponent: QuickOpponent } | { kind: 'team'; resource: TeamResource };
+
 export interface ShowDocument {
-  version: 3;
+  version: 4;
   media: MediaResource;
+  /** The team this show is produced for: roster, statistics and lineups. */
   team?: TeamResource;
+  /** The scoreboard side `team` plays on. */
+  teamSide: ScoreSide;
+  opponent: OpponentSlot;
   event: EventState;
   screens: Screen[];
   defaultScreenId: string;
-  /** @deprecated Runtime compatibility only; never written to a v3 file. */
+  /** @deprecated Runtime compatibility only; never written to a file. */
   scenes: Scene[];
-  /** @deprecated Runtime compatibility only; never written to a v3 file. */
+  /** @deprecated Runtime compatibility only; never written to a file. */
   defaultSceneId: string;
 }
 

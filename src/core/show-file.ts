@@ -1,10 +1,16 @@
-/** `.picta` v3 parsing, serialization and in-memory legacy migration. */
+/** `.picta` v4 parsing, serialization and in-memory migration of v1 to v3. */
 
 import type {
+  BasketballScoreState,
   LayoutNode,
   MediaItem,
   MediaResource,
+  OpponentSlot,
+  QuickOpponent,
   Scene,
+  ScoreSide,
+  ScoreState,
+  ScoreTeamState,
   Screen,
   ShowDocument,
   Team,
@@ -16,16 +22,23 @@ import { legacyLayoutToTree } from './layouts.js';
 import { parseMediaSet, resolveMediaSetPaths, serializeMediaSet } from './media-set-file.js';
 import { resolveStoredPath, storedPathFor, type PathStyle } from './paths.js';
 import { validateScenes } from './scenes.js';
-import { defaultVolleyballScore } from './score.js';
+import { defaultScore, scoreForSport } from './score.js';
 import { defaultVolleyballScreens, flattenLegacyLayout, validateScreens } from './screens.js';
-import { parseTeam, resolveTeamPaths, serializeTeam, TEAM_FORMAT_VERSION } from './team-file.js';
+import {
+  parseTeam,
+  resolveTeamPaths,
+  serializeTeam,
+  teamBody,
+  TEAM_FORMAT_VERSION,
+} from './team-file.js';
 import type { ParsedPicta } from './picta-file.js';
 
 export const PICTA_V2_FORMAT_VERSION = 2;
 export const PICTA_V3_FORMAT_VERSION = 3;
-export const PICTA_V2_MAX_SUPPORTED_VERSION = 3;
-export const PICTA_FORMAT_VERSION = PICTA_V3_FORMAT_VERSION;
-export const PICTA_MAX_SUPPORTED_VERSION = PICTA_V3_FORMAT_VERSION;
+export const PICTA_V4_FORMAT_VERSION = 4;
+export const PICTA_V2_MAX_SUPPORTED_VERSION = 4;
+export const PICTA_FORMAT_VERSION = PICTA_V4_FORMAT_VERSION;
+export const PICTA_MAX_SUPPORTED_VERSION = PICTA_V4_FORMAT_VERSION;
 
 export type ShowParseErrorKind =
   | 'invalid-json'
@@ -38,6 +51,7 @@ export type ShowParseErrorKind =
   | 'invalid-scenes'
   | 'invalid-screens'
   | 'invalid-score'
+  | 'invalid-opponent'
   | 'invalid-field';
 
 export type ShowParseResult =
@@ -104,15 +118,26 @@ function parseTeamResource(value: unknown): TeamResource | string {
   return { kind: 'inline', data: parsed.value };
 }
 
-function parseScore(value: unknown, team?: Team): VolleyballScoreState | string {
-  if (value === undefined) return defaultVolleyballScore(team);
-  if (!isObject(value) || value['sport'] !== 'volleyball')
-    return 'The show has invalid score state.';
+function parseScoreSides(
+  value: Record<string, unknown>,
+): { home: ScoreTeamState; away: ScoreTeamState } | null {
   const side = (raw: unknown): raw is { name: string; primaryColor: string } =>
     isObject(raw) && validPath(raw['name']) && typeof raw['primaryColor'] === 'string';
-  if (!side(value['home']) || !side(value['away'])) return 'The show has invalid score teams.';
-  const whole = (raw: unknown, minimum: number) =>
-    typeof raw === 'number' && Number.isInteger(raw) && raw >= minimum;
+  const home = value['home'];
+  const away = value['away'];
+  if (!side(home) || !side(away)) return null;
+  return {
+    home: { name: home.name.trim(), primaryColor: home.primaryColor },
+    away: { name: away.name.trim(), primaryColor: away.primaryColor },
+  };
+}
+
+const whole = (raw: unknown, minimum: number): raw is number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= minimum;
+
+function parseVolleyballScore(value: Record<string, unknown>): VolleyballScoreState | string {
+  const sides = parseScoreSides(value);
+  if (!sides) return 'The show has invalid score teams.';
   if (
     !whole(value['homePoints'], 0) ||
     !whole(value['awayPoints'], 0) ||
@@ -125,16 +150,61 @@ function parseScore(value: unknown, team?: Team): VolleyballScoreState | string 
     return 'The show has invalid score state.';
   return {
     sport: 'volleyball',
-    home: { name: value['home'].name.trim(), primaryColor: value['home'].primaryColor },
-    away: { name: value['away'].name.trim(), primaryColor: value['away'].primaryColor },
-    homePoints: value['homePoints'] as number,
-    awayPoints: value['awayPoints'] as number,
-    homeSets: value['homeSets'] as number,
-    awaySets: value['awaySets'] as number,
-    setNumber: value['setNumber'] as number,
-    serving: value['serving'] as 'home' | 'away' | null,
+    ...sides,
+    homePoints: value['homePoints'],
+    awayPoints: value['awayPoints'],
+    homeSets: value['homeSets'],
+    awaySets: value['awaySets'],
+    setNumber: value['setNumber'],
+    serving: value['serving'] as ScoreSide | null,
     matchFormat: value['matchFormat'] as 'best-of-3' | 'best-of-5',
   };
+}
+
+function parseBasketballScore(value: Record<string, unknown>): BasketballScoreState | string {
+  const sides = parseScoreSides(value);
+  if (!sides) return 'The show has invalid score teams.';
+  const counters = [
+    'homePoints',
+    'awayPoints',
+    'homeFouls',
+    'awayFouls',
+    'homeTimeouts',
+    'awayTimeouts',
+    'timeoutsPerGame',
+  ];
+  if (
+    counters.some((key) => !whole(value[key], 0)) ||
+    !whole(value['period'], 1) ||
+    !whole(value['bonusFouls'], 1) ||
+    (value['regulationPeriods'] !== 2 && value['regulationPeriods'] !== 4) ||
+    ![null, 'home', 'away'].includes(value['possession'] as null | string)
+  )
+    return 'The show has invalid score state.';
+  const timeoutsPerGame = value['timeoutsPerGame'] as number;
+  return {
+    sport: 'basketball',
+    ...sides,
+    homePoints: value['homePoints'] as number,
+    awayPoints: value['awayPoints'] as number,
+    period: value['period'],
+    regulationPeriods: value['regulationPeriods'],
+    possession: value['possession'] as ScoreSide | null,
+    homeFouls: value['homeFouls'] as number,
+    awayFouls: value['awayFouls'] as number,
+    bonusFouls: value['bonusFouls'],
+    homeTimeouts: Math.min(value['homeTimeouts'] as number, timeoutsPerGame),
+    awayTimeouts: Math.min(value['awayTimeouts'] as number, timeoutsPerGame),
+    timeoutsPerGame,
+  };
+}
+
+function parseScore(value: unknown, team?: Team): ScoreState | string {
+  if (value === undefined) return defaultScore(team?.sport ?? 'volleyball', team);
+  if (!isObject(value)) return 'The show has invalid score state.';
+  if (value['sport'] === 'volleyball') return parseVolleyballScore(value);
+  if (value['sport'] === 'basketball') return parseBasketballScore(value);
+  return 'The show has invalid score state.';
 }
 
 function parseEvent(value: unknown, team?: Team): ShowDocument['event'] | string {
@@ -172,9 +242,14 @@ function parseEvent(value: unknown, team?: Team): ShowDocument['event'] | string
 
 export function validateShowEventReferences(
   event: ShowDocument['event'],
-  team: Team | undefined,
+  ...teams: (Team | undefined)[]
 ): string | null {
-  if (!team) return null;
+  const present = teams.filter((item): item is Team => item !== undefined);
+  if (present.length === 0) return null;
+  const team = {
+    players: present.flatMap((item) => item.players),
+    groups: present.flatMap((item) => item.groups),
+  };
   const playerIds = new Set(team.players.map((player) => player.id));
   for (const playerId of Object.keys(event.stats)) {
     if (!playerIds.has(playerId)) return `Event statistics reference missing player "${playerId}".`;
@@ -235,7 +310,65 @@ function legacySceneForScreen(screen: Screen): Scene {
   };
 }
 
-function withLegacyProjection(core: Omit<ShowDocument, 'scenes' | 'defaultSceneId'>): ShowDocument {
+type ShowCore = Omit<ShowDocument, 'scenes' | 'defaultSceneId'>;
+
+/** A v1–v3 show, before it gains v4 sides. */
+type PreV4Core = Omit<ShowCore, 'version' | 'teamSide' | 'opponent'>;
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+function quickFrom(side: ScoreTeamState): QuickOpponent {
+  return {
+    name: side.name,
+    color: HEX_COLOR.test(side.primaryColor) ? side.primaryColor : '#4b5563',
+  };
+}
+
+/**
+ * v3 → v4: the loaded team keeps the side the score shows it on (home unless
+ * only the away name matches), and the other score side becomes a Quick
+ * Opponent with the same name and colour.
+ */
+function upgradeToV4(core: PreV4Core): ShowDocument {
+  const team = core.team?.data;
+  const score = core.event.score ?? defaultScore(team?.sport ?? 'volleyball', team);
+  const teamSide: ScoreSide =
+    team && score.away.name === team.name && score.home.name !== team.name ? 'away' : 'home';
+  const other = teamSide === 'home' ? 'away' : 'home';
+  return reconcileScoreSport(
+    withLegacyProjection({
+      ...core,
+      version: 4,
+      teamSide,
+      opponent: { kind: 'quick', opponent: quickFrom(score[other]) },
+      event: { ...core.event, score },
+    }),
+  );
+}
+
+/**
+ * Keep the event score in the loaded team's sport. A v3 show always stored a
+ * volleyball score, even for a basketball team. Call again after a file-backed
+ * team has been loaded.
+ */
+export function reconcileScoreSport(show: ShowDocument): ShowDocument {
+  const team = show.team?.data;
+  const score = show.event.score;
+  if (!team || team.legacy || !score || score.sport === team.sport) return show;
+  return { ...show, event: { ...show.event, score: scoreForSport(score, team.sport) } };
+}
+
+/** The opponent as the scoreboard shows it: a Quick Opponent or a team resource. */
+export function opponentScoreTeam(show: Pick<ShowDocument, 'opponent'>): ScoreTeamState {
+  if (show.opponent.kind === 'quick')
+    return { name: show.opponent.opponent.name, primaryColor: show.opponent.opponent.color };
+  const team = show.opponent.resource.data;
+  return team
+    ? { name: team.name, primaryColor: team.colors.primary }
+    : { name: 'Opponent', primaryColor: '#4b5563' };
+}
+
+function withLegacyProjection(core: ShowCore): ShowDocument {
   return {
     ...core,
     scenes: core.screens.map(legacySceneForScreen),
@@ -259,6 +392,7 @@ export function parsePictaV2(text: string): ShowParseResult {
       'unsupported-version',
       `This show uses version ${version}. Update Picta to open it.`,
     );
+  if (version === PICTA_V4_FORMAT_VERSION) return parsePictaV4(text);
   if (version === PICTA_V3_FORMAT_VERSION) return parsePictaV3(text);
   if (version !== PICTA_V2_FORMAT_VERSION)
     return fail(
@@ -308,8 +442,7 @@ export function parsePictaV2(text: string): ShowParseResult {
   });
   return {
     ok: true,
-    value: withLegacyProjection({
-      version: 3,
+    value: upgradeToV4({
       media,
       ...(team === undefined ? {} : { team }),
       event,
@@ -344,14 +477,99 @@ export function parsePictaV3(text: string): ShowParseResult {
   if (!checked.ok) return fail('invalid-screens', checked.message);
   return {
     ok: true,
-    value: withLegacyProjection({
-      version: 3,
+    value: upgradeToV4({
       media,
       ...(team === undefined ? {} : { team }),
       event,
       screens: checked.screens,
       defaultScreenId: checked.defaultScreenId,
     }),
+  };
+}
+
+function parseQuickOpponent(value: Record<string, unknown>): QuickOpponent | string {
+  const name = value['name'];
+  const shortName = value['shortName'];
+  if (!validPath(name)) return 'A Quick Opponent needs a name.';
+  if (shortName !== undefined && (typeof shortName !== 'string' || shortName.trim().length > 12))
+    return 'A Quick Opponent short name must be text of at most 12 characters.';
+  if (typeof value['color'] !== 'string' || !HEX_COLOR.test(value['color']))
+    return 'A Quick Opponent needs a hex colour.';
+  return {
+    name: name.trim(),
+    ...(typeof shortName === 'string' && shortName.trim() ? { shortName: shortName.trim() } : {}),
+    color: value['color'],
+  };
+}
+
+type ParsedSide =
+  { kind: 'team'; resource: TeamResource } | { kind: 'quick'; opponent: QuickOpponent };
+
+function parseSide(value: unknown, label: string): ParsedSide | string {
+  if (!isObject(value)) return `The show has no ${label} side.`;
+  if (value['kind'] === 'team') {
+    const resource = parseTeamResource(value['team']);
+    return typeof resource === 'string' ? resource : { kind: 'team', resource };
+  }
+  if (value['kind'] === 'quick') {
+    const opponent = parseQuickOpponent(value);
+    return typeof opponent === 'string' ? opponent : { kind: 'quick', opponent };
+  }
+  return `The show has an invalid ${label} side.`;
+}
+
+export function parsePictaV4(text: string): ShowParseResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return fail('invalid-json', 'This show file is not valid JSON.');
+  }
+  if (!isObject(raw)) return fail('not-an-object', 'This does not look like a Picta show.');
+  if (raw['version'] !== PICTA_V4_FORMAT_VERSION)
+    return fail(
+      'unsupported-version',
+      `This parser expects Picta show version ${PICTA_V4_FORMAT_VERSION}.`,
+    );
+  const media = parseMediaResource(raw['media']);
+  if (typeof media === 'string') return fail('invalid-media', media);
+  const home = parseSide(raw['home'], 'home');
+  if (typeof home === 'string') return fail('invalid-opponent', home);
+  const away = parseSide(raw['away'], 'away');
+  if (typeof away === 'string') return fail('invalid-opponent', away);
+  // The show's own team is the home team when home has one, else the away team.
+  const teamSide: ScoreSide = home.kind === 'team' || away.kind !== 'team' ? 'home' : 'away';
+  const own = teamSide === 'home' ? home : away;
+  const other = teamSide === 'home' ? away : home;
+  const team = own.kind === 'team' ? own.resource : undefined;
+  const opponent: OpponentSlot =
+    other.kind === 'team'
+      ? { kind: 'team', resource: other.resource }
+      : { kind: 'quick', opponent: other.opponent };
+  const event = parseEvent(raw['event'] ?? {}, team?.data);
+  if (typeof event === 'string') return fail('invalid-event', event);
+  const referenceError = validateShowEventReferences(
+    event,
+    team?.data,
+    opponent.kind === 'team' ? opponent.resource.data : undefined,
+  );
+  if (referenceError) return fail('invalid-event', referenceError);
+  const checked = validateScreens(raw['screens'], raw['defaultScreenId']);
+  if (!checked.ok) return fail('invalid-screens', checked.message);
+  return {
+    ok: true,
+    value: reconcileScoreSport(
+      withLegacyProjection({
+        version: 4,
+        media,
+        ...(team === undefined ? {} : { team }),
+        teamSide,
+        opponent,
+        event,
+        screens: checked.screens,
+        defaultScreenId: checked.defaultScreenId,
+      }),
+    ),
   };
 }
 
@@ -363,7 +581,8 @@ export function parseShow(text: string): ShowParseResult {
     return fail('invalid-json', 'This show file is not valid JSON.');
   }
   if (!isObject(raw)) return fail('not-an-object', 'This does not look like a Picta show.');
-  return raw['version'] === 3 ? parsePictaV3(text) : parsePictaV2(text);
+  if (raw['version'] === PICTA_V4_FORMAT_VERSION) return parsePictaV4(text);
+  return raw['version'] === PICTA_V3_FORMAT_VERSION ? parsePictaV3(text) : parsePictaV2(text);
 }
 
 function serializeInlineMedia(
@@ -416,16 +635,63 @@ export function serializePictaV2(
   return `${JSON.stringify(body, null, 2)}\n`;
 }
 
-/** New and updated shows are always written as v3. */
-export function serializePictaV3(show: ShowDocument, filePath: string, style: PathStyle): string {
+function serializeQuick(opponent: QuickOpponent): Record<string, unknown> {
+  return {
+    kind: 'quick',
+    name: opponent.name,
+    ...(opponent.shortName ? { shortName: opponent.shortName } : {}),
+    color: opponent.color,
+  };
+}
+
+/**
+ * The v4 file shape of an in-memory show with its resources left exactly as
+ * they are in memory (absolute paths, loaded data). Recovery snapshots use
+ * it so `parseShow` can read them back.
+ */
+export function inMemoryShowBody(show: ShowDocument): Record<string, unknown> {
+  const plainTeam = (resource: TeamResource) =>
+    resource.data ? { ...resource, data: teamBody(resource.data) } : resource;
+  const score =
+    show.event.score ?? defaultScore(show.team?.data?.sport ?? 'volleyball', show.team?.data);
+  const own = show.team
+    ? { kind: 'team', team: plainTeam(show.team) }
+    : serializeQuick(quickFrom(score[show.teamSide]));
+  const other =
+    show.opponent.kind === 'team'
+      ? { kind: 'team', team: plainTeam(show.opponent.resource) }
+      : serializeQuick(show.opponent.opponent);
+  return {
+    version: PICTA_V4_FORMAT_VERSION,
+    media: show.media,
+    home: show.teamSide === 'home' ? own : other,
+    away: show.teamSide === 'home' ? other : own,
+    event: { ...show.event, score },
+    screens: show.screens,
+    defaultScreenId: show.defaultScreenId,
+  };
+}
+
+/** New and updated shows are always written as v4. */
+export function serializeShow(show: ShowDocument, filePath: string, style: PathStyle): string {
+  const score =
+    show.event.score ?? defaultScore(show.team?.data?.sport ?? 'volleyball', show.team?.data);
+  const own = show.team
+    ? { kind: 'team', team: serializeTeamResource(show.team, filePath, style) }
+    : serializeQuick(quickFrom(score[show.teamSide]));
+  const other =
+    show.opponent.kind === 'team'
+      ? { kind: 'team', team: serializeTeamResource(show.opponent.resource, filePath, style) }
+      : serializeQuick(show.opponent.opponent);
   const body: Record<string, unknown> = {
-    version: PICTA_V3_FORMAT_VERSION,
+    version: PICTA_V4_FORMAT_VERSION,
     media: serializeMediaResource(show.media, filePath, style),
-    ...(show.team === undefined ? {} : { team: serializeTeamResource(show.team, filePath, style) }),
+    home: show.teamSide === 'home' ? own : other,
+    away: show.teamSide === 'home' ? other : own,
     event: {
       stats: show.event.stats,
       liveGroups: show.event.liveGroups,
-      score: show.event.score ?? defaultVolleyballScore(show.team?.data),
+      score,
     },
     screens: show.screens,
     defaultScreenId: show.defaultScreenId,
@@ -458,6 +724,10 @@ export function resolveShowPaths(
     ...show,
     media: resolveMedia(show.media),
     ...(show.team === undefined ? {} : { team: resolveTeam(show.team) }),
+    opponent:
+      show.opponent.kind === 'team'
+        ? { kind: 'team', resource: resolveTeam(show.opponent.resource) }
+        : show.opponent,
   };
 }
 
@@ -500,6 +770,7 @@ export function migratePictaV1(parsed: ParsedPicta): ShowDocument {
       sport: 'volleyball',
       colors: { primary: '#111111', secondary: '#ffffff' },
       players,
+      introOrder: players.map((player) => player.id),
       groups: [
         {
           id: 'starting-lineup',
@@ -528,14 +799,13 @@ export function migratePictaV1(parsed: ParsedPicta): ShowDocument {
       ? { cueTargetPanelId: panels.find((item) => item.content.kind === 'media')!.id }
       : {}),
   };
-  return withLegacyProjection({
-    version: 3,
+  return upgradeToV4({
     media: { kind: 'inline', data: media },
     ...(team === undefined ? {} : { team: { kind: 'inline', data: team } }),
     event: {
       stats,
       liveGroups: liveIds.length > 0 ? { 'on-court': liveIds } : {},
-      score: defaultVolleyballScore(team),
+      score: defaultScore('volleyball', team),
     },
     screens: [importedScreen],
     defaultScreenId: importedScreen.id,
@@ -546,9 +816,11 @@ export function migratePictaV1(parsed: ParsedPicta): ShowDocument {
 export function defaultShowDocument(): ShowDocument {
   const screenSet = defaultVolleyballScreens();
   return withLegacyProjection({
-    version: 3,
+    version: 4,
     media: { kind: 'inline', data: defaultMediaSet('Inline Media') },
-    event: { stats: {}, liveGroups: {}, score: defaultVolleyballScore() },
+    teamSide: 'home',
+    opponent: { kind: 'quick', opponent: { name: 'Opponent', color: '#4b5563' } },
+    event: { stats: {}, liveGroups: {}, score: defaultScore('volleyball') },
     ...screenSet,
   });
 }
