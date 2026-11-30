@@ -20,7 +20,8 @@ describe('Screen switching', () => {
   it('arms a Screen off air without touching the document', async () => {
     app = await startApp();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /Full Score/ }));
+    await user.click(screen.getByRole('button', { name: /^Layout:/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /Full Score/ }));
     expect(getState().armedScreenId).toBe('full-score');
     expect(getState().doc.show.dirty).toBe(false);
     expect(app.platform.output.callsTo('applyScreen')).toHaveLength(0);
@@ -30,7 +31,8 @@ describe('Screen switching', () => {
     app = await startApp();
     await goLiveFromUi();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /Media \+ Stats/ }));
+    await user.click(screen.getByRole('button', { name: /^Layout:/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /Media \+ Stats/ }));
     const applied = app.platform.output.callsTo('applyScreen');
     expect(applied).toHaveLength(1);
     expect((applied[0]!.args[0] as { id: string }).id).toBe('media-stats');
@@ -72,8 +74,10 @@ describe('media transport', () => {
     await goLiveFromUi();
     const button = screen.getByRole('button', { name: 'Stop' });
     fireEvent.keyDown(button, { key: ' ' });
-    const input = screen.getByRole('textbox', { name: /Find a player/ });
+    const input = document.createElement('input');
+    document.body.append(input);
     fireEvent.keyDown(input, { key: 'ArrowRight' });
+    input.remove();
     expect(app.platform.output.callsTo('next')).toHaveLength(0);
   });
 
@@ -94,9 +98,9 @@ describe('media transport', () => {
     app = await startApp();
     await goLiveFromUi();
     const transport = screen.getByRole('region', { name: 'Media transport' });
-    expect(within(transport).getByText('NOW').parentElement).toHaveTextContent('one');
-    expect(within(transport).getByText('NEXT').parentElement).toHaveTextContent('two');
-    expect(within(transport).getByText('NEXT').parentElement).toHaveTextContent('1 of');
+    const rundown = within(transport).getByRole('button', { name: 'Rundown' });
+    expect(rundown.querySelector('[data-slot="current"]')).toHaveTextContent('one');
+    expect(rundown.querySelector('[data-slot="next"]')).toHaveTextContent('two');
   });
 
   it('pauses the rotation honestly on a Screen without a media panel', async () => {
@@ -104,7 +108,7 @@ describe('media transport', () => {
     await goLiveFromUi();
     fireEvent.keyDown(document.body, { key: '4' });
     const transport = await screen.findByRole('region', { name: 'Media transport' });
-    expect(within(transport).getByText(/Held · Full Score has no media/)).toBeInTheDocument();
+    expect(within(transport).getByText(/Media held · Full Score has no media/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next media' })).toBeDisabled();
   });
 });
@@ -200,9 +204,9 @@ describe('volleyball score', () => {
     };
     app = await startApp({ show });
     const user = userEvent.setup();
-    screen.getByRole('button', { name: 'Match options' }).focus();
-    await user.keyboard('{Enter}');
-    await user.click(await screen.findByRole('menuitem', { name: /Reset Score/ }));
+    await user.click(screen.getByRole('button', { name: 'Correct' }));
+    await user.click(screen.getByRole('button', { name: 'Adjust…' }));
+    await user.click(await screen.findByRole('button', { name: 'Reset score…' }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Reset Score' }),
     );
@@ -254,9 +258,6 @@ describe('cues', () => {
     await goLiveFromUi();
     fireEvent.keyDown(document.body, { key: '4' });
     const user = userEvent.setup();
-    expect(
-      screen.getByText(/full screen because Full Score has no media panel/),
-    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show card for #1 Ada' }));
     const [cues] = app.platform.output.callsTo('playCues')[0]!.args as [{ target: string }[]];
     expect(cues[0]!.target).toBe('full-board');
@@ -278,7 +279,6 @@ describe('cues', () => {
   it('cannot present anything while off air', async () => {
     app = await startApp();
     expect(screen.getByRole('button', { name: 'Show card for #1 Ada' })).toBeDisabled();
-    expect(screen.getByText(/Go live to run cues/)).toBeInTheDocument();
   });
 });
 

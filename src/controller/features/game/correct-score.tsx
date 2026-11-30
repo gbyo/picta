@@ -6,7 +6,8 @@ import { periodLabel } from '@core/basketball.js';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { basketballAction, recolorSide, scoreAction } from '@/actions/match';
+import { basketballAction, recolorSide, resetMatch, scoreAction } from '@/actions/match';
+import { ask } from '@/state/dialogs';
 import { TeamName } from './team-name';
 
 function Stepper({
@@ -67,10 +68,7 @@ const bbPoints = (score: BasketballScoreState, side: ScoreSide) =>
 function SideColumn({ side, score }: { side: ScoreSide; score: ScoreState }) {
   const team = score[side];
   return (
-    <section
-      aria-label={`Correct ${team.name}`}
-      className="flex min-w-0 flex-1 flex-col gap-1 rounded-md border border-line p-3"
-    >
+    <section aria-label={`Correct ${team.name}`} className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex items-center gap-2">
         <TeamName side={side} score={score} className="flex-1" />
         <input
@@ -138,7 +136,7 @@ function SideColumn({ side, score }: { side: ScoreSide; score: ScoreState }) {
 function GameRow({ score }: { score: ScoreState }) {
   if (score.sport === 'volleyball')
     return (
-      <div className="flex flex-col gap-1 rounded-md border border-line p-3">
+      <div className="flex flex-col gap-1 border-t border-line pt-3">
         <Stepper
           label="Set number"
           name="Set number"
@@ -165,7 +163,7 @@ function GameRow({ score }: { score: ScoreState }) {
       </div>
     );
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-line p-3">
+    <div className="flex flex-col gap-1 border-t border-line pt-3">
       <Stepper
         label="Period"
         name="Period"
@@ -173,6 +171,88 @@ function GameRow({ score }: { score: ScoreState }) {
         downDisabled={score.period <= 1}
         onDown={() => basketballAction({ type: 'period', value: score.period - 1 })}
         onUp={() => basketballAction({ type: 'period', value: score.period + 1 })}
+      />
+    </div>
+  );
+}
+
+function Choice({
+  label,
+  options,
+}: {
+  label: string;
+  options: { label: string; active: boolean; onClick(): void }[];
+}) {
+  return (
+    <div className="flex h-10 items-center gap-2">
+      <span className="flex-1 text-[13px] text-fg-muted">{label}</span>
+      {options.map((option) => (
+        <Button
+          key={option.label}
+          aria-pressed={option.active}
+          className={cn('h-9', option.active && 'border-accent bg-accent-soft')}
+          onClick={option.onClick}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+async function resetGame(): Promise<void> {
+  const confirmed = await ask.confirm({
+    title: 'Start a new game?',
+    body: 'Points, period, fouls, timeouts and possession are reset. Team names and colours stay. You can still Undo afterwards.',
+    confirmLabel: 'Reset Score',
+    tone: 'danger',
+  });
+  if (confirmed) basketballAction({ type: 'reset' });
+}
+
+function Settings({ score }: { score: ScoreState }) {
+  if (score.sport === 'volleyball')
+    return (
+      <div className="flex flex-col gap-1 border-t border-line pt-3">
+        <Choice
+          label="Format"
+          options={(['best-of-5', 'best-of-3'] as const).map((value) => ({
+            label: value === 'best-of-5' ? 'Best of 5' : 'Best of 3',
+            active: score.matchFormat === value,
+            onClick: () => scoreAction({ type: 'match-format', value }),
+          }))}
+        />
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-1 border-t border-line pt-3">
+      <Choice
+        label="Periods"
+        options={([4, 2] as const).map((value) => ({
+          label: value === 4 ? 'Quarters' : 'Halves',
+          active: score.regulationPeriods === value,
+          onClick: () => basketballAction({ type: 'regulation-periods', value }),
+        }))}
+      />
+      <Stepper
+        label="Bonus at team fouls"
+        name="Bonus fouls"
+        value={score.bonusFouls}
+        downDisabled={score.bonusFouls <= 1}
+        onDown={() => basketballAction({ type: 'bonus-fouls', value: score.bonusFouls - 1 })}
+        onUp={() => basketballAction({ type: 'bonus-fouls', value: score.bonusFouls + 1 })}
+      />
+      <Stepper
+        label="Timeouts per game"
+        name="Timeouts per game"
+        value={score.timeoutsPerGame}
+        downDisabled={score.timeoutsPerGame <= 0}
+        onDown={() =>
+          basketballAction({ type: 'timeouts-per-game', value: score.timeoutsPerGame - 1 })
+        }
+        onUp={() =>
+          basketballAction({ type: 'timeouts-per-game', value: score.timeoutsPerGame + 1 })
+        }
       />
     </div>
   );
@@ -196,17 +276,28 @@ export function CorrectScoreDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[min(640px,calc(100%-32px))] gap-3 sm:max-w-none">
         <div>
-          <DialogTitle className="text-[16px] font-semibold">Correct the score</DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold">Adjust the game</DialogTitle>
           <DialogDescription className="mt-1 text-[12px] text-fg-muted">
             Changes go to the scoreboard immediately. Each one can be undone.
           </DialogDescription>
         </div>
-        <div className="flex gap-3">
+        <div className="flex gap-6">
           <SideColumn side="home" score={score} />
           <SideColumn side="away" score={score} />
         </div>
         <GameRow score={score} />
-        <div className="flex justify-end">
+        <Settings score={score} />
+        <div className="flex justify-between">
+          <Button
+            variant="ghost"
+            className="text-danger hover:text-danger"
+            onClick={() => {
+              onOpenChange(false);
+              void (score.sport === 'volleyball' ? resetMatch() : resetGame());
+            }}
+          >
+            Reset score…
+          </Button>
           <Button size="lg" onClick={() => onOpenChange(false)}>
             Done
           </Button>

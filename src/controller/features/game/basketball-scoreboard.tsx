@@ -1,36 +1,24 @@
 import { useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowLeftRight,
-  ArrowRight,
-  ChevronRight,
-  Ellipsis,
-  Pencil,
-  RotateCcw,
-  Undo2,
-} from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react';
 import type { BasketballScoreState, ScoreSide } from '@core/domain.js';
 import { inBonus, periodLabel } from '@core/basketball.js';
 import { lastGameEntry } from '@core/game-log.js';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/picta/hint';
 import { cn } from '@/lib/utils';
 import { usePicta } from '@/state/store';
-import { ask } from '@/state/dialogs';
 import { basketballAction, undoGameAction } from '@/actions/match';
 import { CorrectScoreDialog } from './correct-score';
 import { TeamName } from './team-name';
-import { ScoreFigure } from './score-figure';
+import {
+  CorrectButton,
+  GameToolbar,
+  ScoreFigure,
+  ScoreRow,
+  correctingButton,
+  scoringButton,
+  toolButton,
+} from './score-parts';
 
 const points = (score: BasketballScoreState, side: ScoreSide) =>
   side === 'home' ? score.homePoints : score.awayPoints;
@@ -39,261 +27,204 @@ const fouls = (score: BasketballScoreState, side: ScoreSide) =>
 const timeouts = (score: BasketballScoreState, side: ScoreSide) =>
   side === 'home' ? score.homeTimeouts : score.awayTimeouts;
 
-function Count({
+/** "Fouls 3": reads as data, adds a team foul when pressed. */
+function CountButton({
   label,
   value,
-  tone,
+  name,
+  hint,
+  disabled,
+  onClick,
 }: {
   label: string;
   value: number;
-  tone?: string | undefined;
+  name: string;
+  hint: string;
+  disabled?: boolean;
+  onClick(): void;
 }) {
   return (
-    <span className="flex flex-col items-end leading-none">
-      <span className={cn('text-[20px] font-semibold text-fg tabular', tone)}>{value}</span>
-      <span className="mt-1 text-[11px] text-fg-faint">{label}</span>
-    </span>
+    <Hint label={hint}>
+      <button
+        type="button"
+        aria-label={name}
+        disabled={disabled}
+        onClick={onClick}
+        className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] text-fg-faint outline-none hover:bg-raised-hover hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent active:bg-accent-soft disabled:opacity-40"
+      >
+        {label}
+        <span className="font-semibold text-fg tabular">{value}</span>
+      </button>
+    </Hint>
   );
 }
 
-function Side({ side, score }: { side: ScoreSide; score: BasketballScoreState }) {
+function Team({ side, score }: { side: ScoreSide; score: BasketballScoreState }) {
+  const correcting = usePicta((state) => state.correcting);
   const team = score[side];
-  const bonus = inBonus(score, side);
   const left = timeouts(score, side);
+  const teamFouls = fouls(score, side);
   return (
     <section
       aria-label={`${team.name} (${side === 'home' ? 'left' : 'right'})`}
-      className="flex min-w-0 flex-1 flex-col gap-2 px-4 py-3"
+      className="flex min-w-0 flex-col items-center"
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <TeamName side={side} score={score} className="min-w-0 flex-1" />
-        {bonus && (
+      <TeamName side={side} score={score} />
+      <ScoreFigure label={`${team.name} points`} value={points(score, side)} />
+      <div className="mt-1 flex h-7 items-center gap-3">
+        <CountButton
+          label="Fouls"
+          value={teamFouls}
+          name={correcting ? `Remove a team foul from ${team.name}` : `${team.name} team foul`}
+          hint={correcting ? 'Remove a team foul' : 'Add a team foul'}
+          disabled={correcting && teamFouls === 0}
+          onClick={() => basketballAction({ type: 'foul', side, delta: correcting ? -1 : 1 })}
+        />
+        <CountButton
+          label="Timeouts"
+          value={left}
+          name={correcting ? `Give ${team.name} a timeout back` : `${team.name} took a timeout`}
+          hint={correcting ? 'Give a timeout back' : 'Use a timeout'}
+          disabled={correcting ? left >= score.timeoutsPerGame : left === 0}
+          onClick={() => basketballAction({ type: 'timeout', side, delta: correcting ? 1 : -1 })}
+        />
+        {inBonus(score, side) && (
           <span
-            className="shrink-0 rounded-[3px] border border-warn/50 px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-warn"
+            className="text-[13px] font-semibold text-warn"
             title={`${team.name} shoots bonus free throws`}
           >
-            BONUS
+            Bonus
           </span>
         )}
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <ScoreFigure label={`${team.name} points`} value={points(score, side)} />
-        <span className="flex gap-4">
-          <span aria-label={`${team.name} team fouls: ${fouls(score, side)}`}>
-            <Count label="Fouls" value={fouls(score, side)} />
-          </span>
-          <span aria-label={`${team.name} timeouts left: ${left}`}>
-            <Count label="Timeouts" value={left} tone={left === 0 ? 'text-fg-faint' : undefined} />
-          </span>
-        </span>
-      </div>
-      <div className="grid grid-cols-3 gap-1.5">
-        {([1, 2, 3] as const).map((value) => (
-          <Button
-            key={value}
-            className="h-12 border-line-strong bg-raised-hover text-[18px] font-semibold active:bg-accent-soft tall:h-14"
-            aria-label={`${team.name} +${value}`}
-            onClick={() => basketballAction({ type: 'score', side, points: value })}
-          >
-            +{value}
-          </Button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button
-          className="h-9"
-          aria-label={`${team.name} team foul`}
-          onClick={() => basketballAction({ type: 'foul', side, delta: 1 })}
-        >
-          + Team foul
-        </Button>
-        <Button
-          className="h-9"
-          aria-label={`${team.name} took a timeout`}
-          disabled={left === 0}
-          onClick={() => basketballAction({ type: 'timeout', side, delta: -1 })}
-        >
-          Timeout
-        </Button>
       </div>
     </section>
   );
 }
 
-function Possession({ score }: { score: BasketballScoreState }) {
+function Baskets({ side, score }: { side: ScoreSide; score: BasketballScoreState }) {
+  const correcting = usePicta((state) => state.correcting);
+  const name = score[side].name;
   return (
-    <div
-      role="group"
-      aria-label="Possession arrow"
-      className="flex items-center justify-center gap-1"
-    >
-      <span className="w-10 shrink-0 text-[11px] font-semibold tracking-[0.06em] text-fg-faint">
-        POSS
-      </span>
-      {(['home', 'away'] as const).map((side) => {
-        const active = score.possession === side;
-        const Icon = side === 'home' ? ArrowLeft : ArrowRight;
-        return (
-          <Hint
-            key={side}
-            label={
-              active ? 'Clear the possession arrow' : `Possession arrow to ${score[side].name}`
-            }
+    <div className="grid w-full grid-cols-3 gap-2">
+      {([1, 2, 3] as const).map((value) =>
+        correcting ? (
+          <Button
+            key={value}
+            className={correctingButton}
+            disabled={points(score, side) < value}
+            aria-label={`Remove ${value} from ${name}`}
+            onClick={() => basketballAction({ type: 'points', side, delta: -value })}
           >
-            <button
-              type="button"
-              aria-pressed={active}
-              aria-label={`${score[side].name} possession`}
-              onClick={() => basketballAction({ type: 'possession', side: active ? null : side })}
-              className={cn(
-                'flex h-9 flex-1 items-center justify-center rounded-md border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent',
-                active
-                  ? 'border-fg bg-fg text-canvas'
-                  : 'border-line-strong text-fg-faint hover:bg-raised-hover hover:text-fg',
-              )}
-            >
-              <Icon className="size-4" />
-            </button>
-          </Hint>
-        );
-      })}
+            −{value}
+          </Button>
+        ) : (
+          <Button
+            key={value}
+            className={cn(scoringButton, 'text-[18px]')}
+            aria-label={`${name} +${value}`}
+            onClick={() => basketballAction({ type: 'score', side, points: value })}
+          >
+            +{value}
+          </Button>
+        ),
+      )}
     </div>
   );
 }
 
-async function resetGame(): Promise<void> {
-  const confirmed = await ask.confirm({
-    title: 'Start a new game?',
-    body: 'Points, period, fouls, timeouts and possession are reset. Team names and colours stay. You can still Undo afterwards.',
-    confirmLabel: 'Reset Score',
-    tone: 'danger',
-  });
-  if (confirmed) basketballAction({ type: 'reset' });
-}
-
-function GameMenu({ score }: { score: BasketballScoreState }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" aria-label="Game options" />}
+function Possession({ score }: { score: BasketballScoreState }) {
+  const arrow = (side: ScoreSide) => {
+    const active = score.possession === side;
+    const Icon = side === 'home' ? ChevronLeft : ChevronRight;
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-label={`${score[side].name} possession`}
+        title={active ? 'Clear the possession arrow' : `Possession arrow to ${score[side].name}`}
+        onClick={() => basketballAction({ type: 'possession', side: active ? null : side })}
+        className={cn(
+          'flex size-8 items-center justify-center rounded-md outline-none hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-accent',
+          active ? 'text-fg' : 'text-fg-faint/50',
+        )}
       >
-        <Ellipsis />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel>Periods</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={String(score.regulationPeriods)}
-          onValueChange={(value) =>
-            basketballAction({ type: 'regulation-periods', value: value === '2' ? 2 : 4 })
-          }
-        >
-          <DropdownMenuRadioItem value="4">Four quarters</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="2">Two halves</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Bonus at {score.bonusFouls} team fouls</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() => basketballAction({ type: 'bonus-fouls', value: score.bonusFouls + 1 })}
-        >
-          Bonus at {score.bonusFouls + 1}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={score.bonusFouls <= 1}
-          onClick={() => basketballAction({ type: 'bonus-fouls', value: score.bonusFouls - 1 })}
-        >
-          Bonus at {score.bonusFouls - 1}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{score.timeoutsPerGame} timeouts per game</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() =>
-            basketballAction({ type: 'timeouts-per-game', value: score.timeoutsPerGame + 1 })
-          }
-        >
-          {score.timeoutsPerGame + 1} timeouts per game
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={score.timeoutsPerGame <= 0}
-          onClick={() =>
-            basketballAction({ type: 'timeouts-per-game', value: score.timeoutsPerGame - 1 })
-          }
-        >
-          {score.timeoutsPerGame - 1} timeouts per game
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => void resetGame()}>
-          <RotateCcw />
-          Reset Score for a New Game…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <Icon className={cn('size-5', active && 'stroke-[3]')} />
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label="Possession arrow" className="flex items-center gap-1">
+      {arrow('home')}
+      <span className="text-[13px] text-fg-muted">Possession</span>
+      {arrow('away')}
+    </div>
   );
 }
 
 /**
- * Basketball team controls. Team buttons score without a player; a player's
- * basket or foul is entered in the stats table and moves the team score in
- * the same undo step. There is no game clock: the operator follows the
- * official one.
+ * Basketball: the score dominates, +1/+2/+3 per team, team fouls and
+ * timeouts read as numbers that add when pressed. Player baskets and fouls
+ * are entered in the stats table. There is no game clock.
  */
 export function BasketballScoreboard({ score }: { score: BasketballScoreState }) {
   const log = usePicta((state) => state.gameLog);
-  const [correcting, setCorrecting] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const undoLabel = lastGameEntry(log)?.label ?? null;
   const nextLabel = periodLabel({ ...score, period: score.period + 1 });
   return (
-    <section
-      aria-label="Game"
-      className="flex shrink-0 items-stretch rounded-lg border border-line bg-surface"
-    >
-      <Side side="home" score={score} />
-      <div className="relative flex w-56 shrink-0 flex-col gap-1.5 border-x border-line px-3 py-3">
-        <div className="absolute top-1.5 right-1.5">
-          <GameMenu score={score} />
-        </div>
-        <div className="text-center">
-          <p className="text-[20px] font-semibold text-fg">{periodLabel(score)}</p>
-          <p className="text-[12px] text-fg-muted">Bonus at {score.bonusFouls} fouls</p>
-        </div>
-        <Possession score={score} />
-        <Hint label={undoLabel ? `Undo: ${undoLabel}` : 'Nothing to undo'} keys={['Z']}>
+    <section aria-label="Game" className="flex shrink-0 flex-col gap-3 pt-1">
+      <ScoreRow
+        left={<Team side="home" score={score} />}
+        center={
+          <>
+            <p className="text-[24px] font-semibold tracking-[0.04em] text-fg">
+              {periodLabel(score)}
+            </p>
+            <Possession score={score} />
+          </>
+        }
+        right={<Team side="away" score={score} />}
+      />
+      <ScoreRow
+        left={<Baskets side="home" score={score} />}
+        right={<Baskets side="away" score={score} />}
+      />
+      <GameToolbar onAdjust={() => setAdjusting(true)}>
+        <Hint label={undoLabel ? `Undo ${undoLabel}` : 'Nothing to undo'} keys={['Z']}>
           <Button
-            size="lg"
-            className="h-10 w-full justify-start"
+            variant="ghost"
+            className={toolButton}
             disabled={!undoLabel}
             onClick={undoGameAction}
+            aria-label={undoLabel ? `Undo ${undoLabel}` : 'Undo'}
           >
             <Undo2 />
-            <span className="truncate">{undoLabel ? `Undo ${undoLabel}` : 'Undo'}</span>
+            Undo
+            {undoLabel && <span className="max-w-56 truncate text-fg-faint">{undoLabel}</span>}
           </Button>
         </Hint>
-        <div className="grid grid-cols-2 gap-1">
-          <Hint label="Swap the teams' sides on the scoreboard">
-            <Button onClick={() => basketballAction({ type: 'swap-sides' })}>
-              <ArrowLeftRight />
-              Swap
-            </Button>
-          </Hint>
-          <Button onClick={() => setCorrecting(true)}>
-            <Pencil />
-            Correct
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          className={toolButton}
+          onClick={() => basketballAction({ type: 'swap-sides' })}
+        >
+          Swap sides
+        </Button>
+        <CorrectButton />
         <Hint label="Team fouls start again at zero. Undo reverses it.">
           <Button
-            variant="primary"
-            size="lg"
-            className="mt-auto h-10 w-full"
+            variant="ghost"
+            className={toolButton}
             aria-label="Next Period"
             onClick={() => basketballAction({ type: 'next-period' })}
           >
-            Next · {nextLabel}
-            <ChevronRight />
+            Next period
+            <ArrowRight />
+            {nextLabel}
           </Button>
         </Hint>
-      </div>
-      <Side side="away" score={score} />
-      <CorrectScoreDialog open={correcting} onOpenChange={setCorrecting} score={score} />
+      </GameToolbar>
+      <CorrectScoreDialog open={adjusting} onOpenChange={setAdjusting} score={score} />
     </section>
   );
 }

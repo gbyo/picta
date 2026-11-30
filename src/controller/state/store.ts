@@ -132,6 +132,8 @@ export interface PictaState {
   readinessOpen: boolean;
   /** Activity entries the operator has already seen in the activity popover. */
   activitySeen: number;
+  /** Game correction mode: score and stat presses remove instead of add. */
+  correcting: boolean;
   theme: 'dark' | 'light';
 
   activity: ActivityEntry[];
@@ -197,6 +199,7 @@ export function initialState(): PictaState {
     shortcutsOpen: false,
     readinessOpen: false,
     activitySeen: 0,
+    correcting: false,
     theme: 'dark',
     activity: [],
     update: null,

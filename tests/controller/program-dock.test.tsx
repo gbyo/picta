@@ -39,33 +39,41 @@ describe('shell', () => {
 });
 
 describe('program dock', () => {
-  it('off air: labels the preview and says what Go Live starts with', async () => {
+  it('off air: one quiet line with the preview, the Layout and current → next', async () => {
     app = await startApp();
     const region = dock();
     expect(within(region).getByRole('region', { name: 'Preview' })).toHaveTextContent('PREVIEW');
-    expect(within(region).getByText(/goes live$/)).toBeInTheDocument();
+    expect(
+      within(region).getByRole('button', { name: /^Layout: Media \+ Score$/ }),
+    ).toBeInTheDocument();
     const transport = within(region).getByRole('region', { name: 'Media transport' });
-    expect(within(transport).getByText('FIRST')).toBeInTheDocument();
+    const rundown = within(transport).getByRole('button', { name: 'Rundown' });
+    expect(rundown.querySelector('[data-slot="current"]')).toHaveTextContent('one');
+    expect(rundown.querySelector('[data-slot="next"]')).toHaveTextContent('two');
     expect(within(transport).getByRole('button', { name: 'Next media' })).toBeDisabled();
+    expect(within(region).queryByText('FIRST')).toBeNull();
+    expect(within(region).queryByText('LAYOUT')).toBeNull();
   });
 
-  it('live: shows PROGRAM, the Layout on air, and switches Layouts by number', async () => {
+  it('live: shows PROGRAM and switches Layouts from the menu or by number', async () => {
     app = await startApp();
     await goLiveFromUi();
     const region = dock();
     expect(within(region).getByRole('region', { name: 'Program' })).toHaveTextContent('PROGRAM');
-    const layouts = within(region).getByRole('group', { name: 'Live Layout' });
-    const buttons = within(layouts).getAllByRole('button');
-    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
-    expect(buttons[0]!.getAttribute('aria-label')).toMatch(/on air$/);
+    expect(
+      within(region).getByRole('button', { name: 'Layout: Media + Score, on air' }),
+    ).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: '2' });
-    await waitFor(() => expect(buttons[1]).toHaveAttribute('aria-pressed', 'true'));
     expect(getState().output.liveScreenId).toBe(getState().doc.show.data.screens[1]!.id);
-    await userEvent.setup().click(buttons[0]!);
+    const user = userEvent.setup();
+    await user.click(within(region).getByRole('button', { name: /^Layout:/ }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items[1]).toHaveAttribute('aria-checked', 'true');
+    await user.click(items[0]!);
     expect(getState().output.liveScreenId).toBe(getState().doc.show.data.screens[0]!.id);
   });
 
-  it('a cue replaces NOW/NEXT so no stale sponsor looks live', async () => {
+  it('a cue replaces the media status so no stale sponsor looks live', async () => {
     app = await startApp();
     await goLiveFromUi();
     expect(within(dock()).getByRole('region', { name: 'Media transport' })).toBeInTheDocument();
@@ -77,7 +85,7 @@ describe('program dock', () => {
     expect(cue).toHaveTextContent('#1 Ada');
     expect(cue).toHaveTextContent('Player card');
     expect(within(dock()).queryByRole('region', { name: 'Media transport' })).toBeNull();
-    await userEvent.setup().click(within(cue).getByRole('button', { name: /End Cue/ }));
+    await userEvent.setup().click(within(cue).getByRole('button', { name: /End cue/ }));
     await waitFor(() =>
       expect(within(dock()).getByRole('region', { name: 'Media transport' })).toBeInTheDocument(),
     );
@@ -86,5 +94,12 @@ describe('program dock', () => {
   it('readiness is a compact chip: Ready when nothing is wrong', async () => {
     app = await startApp();
     expect(await screen.findByRole('button', { name: 'Ready' })).toBeInTheDocument();
+  });
+
+  it('titles media from file names', async () => {
+    const { mediaTitle } = await import('../../src/controller/features/program/program-dock.js');
+    expect(mediaTitle('/m/riverside-dental.jpg')).toBe('Riverside Dental');
+    expect(mediaTitle('/m/Booster Club.png')).toBe('Booster Club');
+    expect(mediaTitle('/m/one.png')).toBe('one');
   });
 });

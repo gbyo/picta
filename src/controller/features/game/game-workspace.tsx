@@ -7,26 +7,26 @@ import { StatsTable } from './stats-table';
 import { ProductionPanel } from './production-panel';
 
 /**
- * The live Game workspace: the score across the top, player statistics and
- * production cues side by side underneath. Designed to fit 1280x720 without
- * scrolling; nothing here is setup.
+ * The live Game workspace. The workspace itself is the surface: the score
+ * across the top, then player statistics and production, separated by
+ * alignment and single hairlines rather than cards.
  */
 export function GameWorkspace() {
   const showScore = usePicta((state) => scoreInUse(state.doc.show.data));
   const score = useScore();
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-3">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col px-4">
       {showScore &&
         (score.sport === 'basketball' ? (
           <BasketballScoreboard score={score} />
         ) : (
           <VolleyballScoreboard score={score} />
         ))}
-      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="mt-2 flex min-h-0 flex-1 gap-6 border-t border-line pt-1 pb-2">
         <div className="min-w-0 flex-1">
           <StatsTable />
         </div>
-        <div className="w-[clamp(280px,26vw,380px)] shrink-0 border-l border-line pl-4">
+        <div className="w-[clamp(240px,22vw,320px)] shrink-0 pt-1">
           <ProductionPanel />
         </div>
       </div>

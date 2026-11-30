@@ -4,8 +4,8 @@ import { cn } from '@/lib/utils';
 import { renameSide } from '@/actions/match';
 
 /**
- * A scoreboard side's name. Double-click, Enter or F2 renames it in place;
- * the Correct dialog offers the same without a double-click.
+ * A scoreboard side's name, deliberately quiet next to the score.
+ * Double-click, Enter or F2 renames it; the Adjust dialog does the same.
  */
 export function TeamName({
   side,
@@ -30,7 +30,7 @@ export function TeamName({
         defaultValue={team.name}
         maxLength={40}
         aria-label={`${sideName} team name`}
-        className="h-8 w-full min-w-0 rounded-[4px] border border-accent bg-sunken px-1.5 text-[16px] font-semibold text-fg outline-none"
+        className="h-7 w-full max-w-72 min-w-0 rounded-[4px] border border-accent bg-sunken px-1.5 text-center text-[13px] font-semibold text-fg outline-none"
         onBlur={(event) => {
           renameSide(side, event.currentTarget.value);
           setEditing(false);
@@ -53,16 +53,16 @@ export function TeamName({
         }
       }}
       className={cn(
-        'flex h-8 min-w-0 items-center gap-2 rounded-[4px] text-left outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        'flex h-7 max-w-full min-w-0 items-center gap-2 rounded-[4px] px-1 outline-none focus-visible:ring-2 focus-visible:ring-accent',
         className,
       )}
     >
       <span
-        className="h-4 w-1 shrink-0 rounded-full"
+        className="size-2 shrink-0 rounded-full"
         style={{ background: team.primaryColor }}
         aria-hidden
       />
-      <span className="truncate text-[16px] font-semibold tracking-[0.01em] text-fg uppercase">
+      <span className="truncate text-[13px] font-semibold tracking-[0.06em] text-fg-muted uppercase">
         {team.name}
       </span>
     </button>

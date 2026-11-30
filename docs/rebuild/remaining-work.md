@@ -61,6 +61,17 @@ Not verified: the GitHub workflows have never run (YAML only passes a prettier c
 - Fixed a Linux bug found in real-window QA: Wails attaches the application menu bar to every window on Linux, so the audience output and the identify overlays showed "File View Output Help". Both now call `SetMenu(nil)`.
 - QA rig: `qa.sh raise` shrinks the output into a corner of the single Xvfb monitor so the controller and the audience output can be captured together.
 
+## Game and dock simplification (after Phase 7 review)
+
+The Phase 7 screen fitted 1280x720 but read as a component dashboard. Reworked before continuing:
+
+- Program Dock is one quiet line: PREVIEW/PROGRAM label and thumbnail, the Layout name as a menu (with number-key hints and Edit Layouts…), "current → next" media as plain text that opens the rundown, and ◀ ▶. No boxed Layout buttons, no FIRST/NEXT/LAYOUT labels. A cue tints the line violet and replaces the media status with the cue title, kind, elapsed time and End (Previous/Next for lineups).
+- The scoreboard has no container: quiet team names, scores at up to 168 px, set/period between them, one row of filled scoring buttons, and one text toolbar (Undo with what it reverses, Swap sides, Correct, End set or Next period). The ⋯ menus are gone; format, periods, bonus, timeouts per game and Reset live in the Adjust dialog.
+- One correction mode for the whole Game screen (store `correcting`): Correct turns Point, +1/+2/+3, team fouls/timeouts and every stat value into removals, shows "Correcting · presses remove one", offers Adjust… for sets/serve/period/names, and Done.
+- Stats are a plain table: numbers and hairlines, values pressable but invisible as buttons until hover/focus/press, restrained headers, row menu only on hover/focus. "On court n/n" sits in the header and holds the on-court checklist and a bench switch.
+- Production is "▶ Run starting lineup" and a calm roster; Card/Intro appear on the selected, hovered or focused row only.
+- The Game workspace is capped at 1360 px wide so wide windows keep one composition.
+
 ## Phases 8 to 10 (in progress)
 
 8 starting lineup editor and runner, 9 Team / Media / Layouts / New Game, 10 polish and QA.

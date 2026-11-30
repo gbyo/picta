@@ -50,20 +50,31 @@ describe('volleyball game', () => {
     const user = userEvent.setup();
     const match = screen.getByRole('region', { name: 'Match' });
     await user.click(within(match).getByRole('button', { name: 'Correct' }));
+    await user.click(within(match).getByRole('button', { name: 'Adjust…' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Wildcats points + 1' }));
     await user.click(within(dialog).getByRole('button', { name: 'Wildcats sets + 1' }));
     await user.click(within(dialog).getByRole('button', { name: 'Serve: Opponent' }));
     expect(vb()).toMatchObject({ homePoints: 1, homeSets: 1, serving: 'away' });
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await user.click(within(match).getByRole('button', { name: 'Done' }));
     fireEvent.keyDown(document.body, { key: 'z' });
     expect(vb().serving).toBe(null);
   });
 
-  it('offers no tiny minus buttons on the scoreboard', async () => {
-    app = await startApp();
+  it('offers no minus buttons until correction mode, then Point removes one', async () => {
+    const show = sampleShow();
+    show.event.score = { ...(show.event.score as VolleyballScoreState), homePoints: 3 };
+    app = await startApp({ show });
+    const user = userEvent.setup();
     const match = screen.getByRole('region', { name: 'Match' });
     expect(within(match).queryByRole('button', { name: /Remove a point/ })).toBeNull();
+    await user.click(within(match).getByRole('button', { name: 'Correct' }));
+    expect(within(match).getByText(/Correcting · presses remove one/)).toBeInTheDocument();
+    await user.click(within(match).getByRole('button', { name: 'Remove a point from Wildcats' }));
+    expect(vb().homePoints).toBe(2);
+    await user.click(within(match).getByRole('button', { name: 'Done' }));
+    expect(within(match).getByRole('button', { name: 'Point Wildcats' })).toBeEnabled();
   });
 
   it('Correct mode turns stat buttons into removals', async () => {
@@ -73,12 +84,11 @@ describe('volleyball game', () => {
     const row = within(stats).getByRole('row', { name: '#1 Ada' });
     await user.click(within(row).getByRole('button', { name: /^Add Digs/ }));
     await user.click(within(row).getByRole('button', { name: /^Add Digs/ }));
-    await user.click(within(stats).getByRole('button', { name: 'Correct' }));
-    expect(within(stats).getByRole('status')).toHaveTextContent('each press removes one');
+    await user.click(screen.getByRole('button', { name: 'Correct' }));
     await user.click(within(row).getByRole('button', { name: /^Remove Digs/ }));
     expect(getState().doc.show.data.event.stats['p1']).toMatchObject({ digs: 1 });
     expect(within(row).getByRole('button', { name: /^Remove Kills/ })).toBeDisabled();
-    await user.click(within(stats).getByRole('button', { name: 'Done correcting' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
     expect(within(row).getByRole('button', { name: /^Add Digs/ })).toBeEnabled();
   });
 });
@@ -104,7 +114,7 @@ describe('basketball game', () => {
     const stats = screen.getByRole('region', { name: 'Stats' });
     const row = within(stats).getByRole('row', { name: '#1 Ada' });
     await user.click(within(row).getByRole('button', { name: /^Add 2-point basket/ }));
-    await user.click(within(stats).getByRole('button', { name: 'Correct' }));
+    await user.click(screen.getByRole('button', { name: 'Correct' }));
     expect(within(row).getByRole('button', { name: /^Remove 3-point basket/ })).toBeDisabled();
     await user.click(within(row).getByRole('button', { name: /^Remove 2-point basket/ }));
     expect(bb().homePoints).toBe(0);
@@ -137,6 +147,7 @@ describe('basketball game', () => {
     const user = userEvent.setup();
     const game = screen.getByRole('region', { name: 'Game' });
     await user.click(within(game).getByRole('button', { name: 'Correct' }));
+    await user.click(within(game).getByRole('button', { name: 'Adjust…' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Wildcats team fouls + 1' }));
     await user.click(within(dialog).getByRole('button', { name: 'Period + 1' }));
