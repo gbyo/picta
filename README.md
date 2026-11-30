@@ -46,7 +46,7 @@ Stopping a player introduction or switching content does not stop the overall di
 
 ### Game
 
-The Game workspace is the primary workspace during a game.
+The Game workspace is the primary workspace during a game. **New Game** (File menu, Cmd/Ctrl+Shift+N) sets the next opponent and whether the team is home or away, and starts the score and statistics over while keeping the team, media and Layouts; it can be undone.
 
 **Volleyball scoring**
 
@@ -113,7 +113,7 @@ Each Layout can contain up to four non-overlapping panels displaying:
 
 The visual editor previews the composition at the audience display's aspect ratio, including unusually wide scorer's table formats.
 
-Start with Full, 50/50, 65/35, 35/65, or top/bottom layouts, then choose the content and background for each panel.
+Start with Full, 50/50, 65/35, 35/65, or top/bottom layouts, then choose the content and background for each panel. New shows include a Score + Ads Layout (media 65 %, score 35 %) sized for wide scorer's tables.
 
 Optional safe-area guides help account for display boundaries.
 

@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4 to 8 are done; Phase 3 has the open items below; Phases 9 and 10 are in progress.
+Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4 to 8 are done; Phase 3 has the open items below; Phase 9 is mostly done (see its section); Phase 10 has not started.
 
 ## Done
 
@@ -86,9 +86,18 @@ The Phase 7 screen fitted 1280x720 but read as a component dashboard. Reworked b
 - QA: lineup verified end to end in the real Linux window under Xvfb with a null ALSA device (opener, intro videos with sound, card for a starter without video, card for a missing video, Previous/Next/End, auto-advance). Not verified: audible output on real hardware, real GPU decoding.
 - Open: the output player card wraps long names letter by letter in narrow panels (seen with the 50/50 Media + Score layout); to fix with the Phase 9 layout work.
 
-## Phases 9 and 10 (in progress)
+## Phase 9: New Game, team identity, Layouts (partly done)
 
-9 Team / Media / Layouts / New Game, 10 polish and QA.
+- New Game (`core/new-game.ts`, `newGame()` in `actions/match.ts`): a dialog for the opponent (name, short name, colour) and whether the team plays home or away. It resets the score, player statistics and tonight's group changes; the team, media, Layouts and the season's format settings (best of 3/5, halves, bonus, timeouts) stay. The toast's Undo restores the previous game. In the File menu (Cmd/Ctrl+Shift+N), the command palette and the Adjust dialog.
+- Team header: logo tile (pick, change, remove; missing file shown in red) and a short-name field next to the team name.
+- Layouts: a sixth default Layout, Score + Ads (media 65 % left, score 35 % right). The split was chosen by rendering the production scoreboard and player card at 16:9, 4:1 and 8:1 for 50/50, 65/35, 70/30 and 75/25 (`tests/fixtures/layouts.html` on the dev server): 70/30 and narrower crowd the basketball footer, 50/50 leaves the score panel mostly empty on a wide table. It is last so existing number keys keep their Layouts; Media + Score stays the default.
+- Output fixes found with that fixture: the player card name now wraps only between words and shrinks to fit two lines (`app/player-card-ui.ts`, previously letter-by-letter in narrow panels); basketball possession moved from the footer to a dot before the team name so the footer ("FOULS · TOL", BONUS) no longer clips at 4:1; both sides of the scoreboard size their digits to the longer score so 102 and 99 match.
+- Media continuity: a test now covers switching into Score + Ads (same media panel, nothing re-sent) and on to Full Media (same item carried into the new panel).
+- Not done: choosing a full `.pictateam` as the opponent in New Game (Quick Opponent only); using team/opponent short names on the audience scoreboard; the Media workspace was reviewed at 1280x720 and left as it is; the operator preview's player card still truncates long names (it is a simplified drawing, not the output card).
+
+## Phase 10 (not started)
+
+Polish and QA: 1280x720 / 1366x768 / 1920x1080 visual QA in both themes, accessibility pass, performance pass, Linux media QA, dead-code removal.
 
 ## How to run the Linux checks
 

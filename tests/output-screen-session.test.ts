@@ -135,6 +135,59 @@ describe('v3 output Screen startup', () => {
       src: first['src'],
     });
   });
+  it('keeps the rotation going into Score + Ads and carries the item into Full Media', async () => {
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
+    await controller.init();
+    const set = defaultMediaSet('Media');
+    set.items = [
+      { id: 'one', type: 'image', path: '/one.png' },
+      { id: 'two', type: 'image', path: '/two.png' },
+    ];
+    const pending = controller.begin(set, {
+      intervalSeconds: 10,
+      transition: 'none',
+      imageSizing: 'fit',
+      layout: FULL_LAYOUT,
+      screen: screenFromTemplate('half-left-right', 'Media + Score', 'media-score'),
+    });
+    send(EVENT_READY, lastPayload(EVENT_READY_REQUEST));
+    await flushPromises();
+    const sessionToken = lastPayload(EVENT_SCREEN)['sessionToken'] as number;
+    send(EVENT_SCREEN_READY, { sessionToken, panelIds: ['panel-left', 'panel-right'] });
+    await flushPromises();
+    const first = lastPayload(EVENT_BACKGROUND);
+    send(EVENT_RESULT, { token: first['token'], ok: true, sessionToken, panelId: 'panel-left' });
+    await expect(pending).resolves.toBe(true);
+    const dispatches = () => mocks.emitTo.mock.calls.filter((call) => call[1] === EVENT_BACKGROUND);
+
+    // Same media panel id, wider panel: nothing is re-sent, the image stays up.
+    controller.applyScreen(
+      screenFromTemplate('65-35-left-right', 'Score + Ads', 'score-ads', [
+        { kind: 'media' },
+        { kind: 'score' },
+      ]),
+    );
+    await flushPromises();
+    expect(dispatches()).toHaveLength(1);
+
+    // A different media panel: the same item is shown there, not the next one.
+    controller.applyScreen(
+      screenFromTemplate('full', 'Full Media', 'full-media', [{ kind: 'media' }]),
+    );
+    await flushPromises();
+    expect(dispatches()).toHaveLength(2);
+    expect(lastPayload(EVENT_BACKGROUND)).toMatchObject({ panelId: 'panel-1', src: first['src'] });
+  });
+
   it('waits for correlated panel mount before completing a score-only start', async () => {
     const controller = new OutputController(
       {

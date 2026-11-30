@@ -40,6 +40,39 @@ export function renameTeam(name: string): void {
   edit((current) => (current.name === value ? current : { ...current, name: value }));
 }
 
+/** Up to 12 characters for tight score panels; empty clears it. */
+export function setTeamShortName(value: string): void {
+  const shortName = value.trim().slice(0, 12);
+  edit((current) => {
+    if ((current.shortName ?? '') === shortName) return current;
+    const { shortName: _old, ...rest } = current;
+    return shortName ? { ...rest, shortName } : rest;
+  });
+}
+
+export async function chooseTeamLogo(): Promise<void> {
+  const { platform } = rt();
+  const picked = await platform.dialogs.chooseMedia(getState().prefs.lastDirectory);
+  const path = picked.find((item) => isSupportedImagePath(item));
+  if (!path) {
+    if (picked.length > 0) notify.warning('Choose a PNG, JPEG or WebP logo.');
+    return;
+  }
+  await platform.files.allowMedia([path]).catch(() => undefined);
+  setTeamLogo({ path });
+}
+
+export function setTeamLogo(ref: MediaRef | null): void {
+  edit((current) => {
+    if (!ref) {
+      if (!current.logo) return current;
+      const { logo: _old, ...rest } = current;
+      return rest;
+    }
+    return current.logo?.path === ref.path ? current : { ...current, logo: ref };
+  });
+}
+
 export function setTeamColor(which: 'primary' | 'secondary', color: string): void {
   if (!/^#[0-9a-f]{6}$/i.test(color)) return;
   edit((current) =>

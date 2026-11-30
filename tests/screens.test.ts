@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  defaultVolleyballScreens,
+  defaultScreens,
   resolvePanelRects,
   screenFromTemplate,
   validateScreens,
@@ -27,8 +27,8 @@ describe('flat Screen model', () => {
     ]);
   });
 
-  it('provides the five compact volleyball defaults', () => {
-    const set = defaultVolleyballScreens();
+  it('provides the six default Layouts, Score + Ads last', () => {
+    const set = defaultScreens();
     expect(set.defaultScreenId).toBe('media-score');
     expect(set.screens.map((screen) => screen.name)).toEqual([
       'Media + Score',
@@ -36,7 +36,14 @@ describe('flat Screen model', () => {
       'Full Media',
       'Full Score',
       'Full Stats',
+      'Score + Ads',
     ]);
+    const scoreAds = set.screens.at(-1)!;
+    expect(scoreAds.panels.map((panel) => [panel.content.kind, panel.rect.width])).toEqual([
+      ['media', 0.65],
+      ['score', 0.35],
+    ]);
+    expect(scoreAds.cueTargetPanelId).toBe(scoreAds.panels[0]!.id);
   });
 
   it('validates panels without a required media/program role', () => {

@@ -23,7 +23,7 @@ import { parseMediaSet, resolveMediaSetPaths, serializeMediaSet } from './media-
 import { resolveStoredPath, storedPathFor, type PathStyle } from './paths.js';
 import { validateScenes } from './scenes.js';
 import { defaultScore, scoreForSport } from './score.js';
-import { defaultVolleyballScreens, flattenLegacyLayout, validateScreens } from './screens.js';
+import { defaultScreens, flattenLegacyLayout, validateScreens } from './screens.js';
 import {
   parseTeam,
   resolveTeamPaths,
@@ -814,7 +814,7 @@ export function migratePictaV1(parsed: ParsedPicta): ShowDocument {
 
 /** Default document for a new volleyball-oriented show. */
 export function defaultShowDocument(): ShowDocument {
-  const screenSet = defaultVolleyballScreens();
+  const screenSet = defaultScreens();
   return withLegacyProjection({
     version: 4,
     media: { kind: 'inline', data: defaultMediaSet('Inline Media') },

@@ -9,6 +9,7 @@
 import type { EventBus } from './app/native.js';
 import { hostBus } from './app/hosts/detect.js';
 import { renderScoreboard } from './app/scoreboard-ui.js';
+import { applyCardMode, fitPlayerCard, makeCard } from './app/player-card-ui.js';
 import {
   EVENT_BACKGROUND,
   EVENT_BOARD,
@@ -50,7 +51,6 @@ import {
 } from './app/events.js';
 import type {
   BoardData,
-  Cue,
   LayoutNode,
   PanelContent,
   ScreenPanel,
@@ -584,58 +584,6 @@ function legacyBoard(rows: LegacyBoardRow[]): BoardData {
   };
 }
 
-function makeCard(cue: Extract<Cue, { type: 'player-card' }>, photoSrc?: string): HTMLElement {
-  const card = document.createElement('section');
-  card.className = 'player-card';
-  if (!photoSrc) card.classList.add('no-photo');
-  const number = document.createElement('p');
-  number.className = 'player-number';
-  number.textContent = cue.number ? `#${cue.number}` : '';
-  const copy = document.createElement('div');
-  copy.className = 'player-copy';
-  const name = document.createElement('h1');
-  name.className = 'player-name';
-  name.textContent = cue.name;
-  const position = document.createElement('p');
-  position.className = 'player-position';
-  position.textContent = cue.position;
-  copy.append(name, position);
-  const stats = document.createElement('div');
-  stats.className = 'player-stats';
-  for (const stat of cue.stats.slice(0, 4)) {
-    const item = document.createElement('div');
-    item.className = 'player-stat';
-    const value = document.createElement('span');
-    value.className = 'player-stat-value';
-    value.textContent = stat.value;
-    const label = document.createElement('span');
-    label.className = 'player-stat-label';
-    label.textContent = stat.label;
-    item.append(value, label);
-    stats.append(item);
-  }
-  if (photoSrc) {
-    const photo = document.createElement('img');
-    photo.className = 'player-photo';
-    photo.alt = '';
-    photo.src = photoSrc;
-    photo.addEventListener('error', () => photo.remove(), { once: true });
-    card.append(photo);
-  }
-  card.append(number, copy, stats);
-  return card;
-}
-
-function applyCardMode(card: HTMLElement, host: HTMLElement): void {
-  const rect = host.getBoundingClientRect();
-  const ratio = rect.width / Math.max(1, rect.height);
-  card.classList.toggle('wide', host.classList.contains('wide') || ratio > 2.3);
-  card.classList.toggle(
-    'tall',
-    host.classList.contains('tall') || 1 / Math.max(ratio, 0.01) > 1.25,
-  );
-}
-
 function renderCue(message: CueMessage): void {
   const sessionToken = message.sessionToken ?? 0;
   if (sessionToken < latestSessionToken) return;
@@ -665,6 +613,8 @@ function renderCue(message: CueMessage): void {
       clearElementMedia(fullCue);
       fullCue.replaceChildren(card);
       fullCue.hidden = false;
+      fitPlayerCard(card);
+      return;
     } else {
       const renderer = targetRenderer;
       if (!renderer) return;
@@ -672,6 +622,7 @@ function renderCue(message: CueMessage): void {
       renderer.cueCard = card;
       renderer.root.append(card);
     }
+    fitPlayerCard(card);
     return;
   }
   if (cue.type === 'image' && message.src) {

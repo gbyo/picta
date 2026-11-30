@@ -119,7 +119,8 @@ export function screenFromTemplate(
   };
 }
 
-export function defaultVolleyballScreens(): { screens: Screen[]; defaultScreenId: string } {
+/** The Layouts a new show starts with, for both sports. */
+export function defaultScreens(): { screens: Screen[]; defaultScreenId: string } {
   const definitions: Array<{
     id: string;
     name: string;
@@ -145,6 +146,16 @@ export function defaultVolleyballScreens(): { screens: Screen[]; defaultScreenId
       name: 'Full Stats',
       template: 'full',
       contents: [{ kind: 'stats', groupId: 'on-court' }],
+    },
+    // Chosen by rendering every split at 16:9, 4:1 and 8:1 (tests/fixtures/
+    // layouts.html): 65/35 gives the largest score that still fits a
+    // basketball footer on a wide scorer's table; 70/30 crowds it and 50/50
+    // leaves the score panel mostly empty.
+    {
+      id: 'score-ads',
+      name: 'Score + Ads',
+      template: '65-35-left-right',
+      contents: [{ kind: 'media' }, { kind: 'score' }],
     },
   ];
   return {
