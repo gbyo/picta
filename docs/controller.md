@@ -3,10 +3,13 @@
 The operator window is a React application. The audience renderer (`present.html`, `src/present.ts`) and the Identify overlay are deliberately separate, dependency-free renderers driven by events.
 
 ```
-src/core/         Pure domain: Screens, score, sports, teams, media, cues, formats. No DOM, no Tauri.
-src/app/          Non-React services: output orchestration, IPC, file IO, recovery, preflight.
+src/core/         Pure domain: Screens, score, sports, teams, media, cues, formats. No DOM, no native host.
+src/app/          Non-React services: output orchestration, file IO, recovery, preflight, and the native ports.
+  native.ts       NativeBridge and EventBus: the only interfaces to the native host.
+  hosts/          wails.ts implements the ports on the generated Go bindings; detect.ts picks it (or the browser demo).
+native/           Go: files, atomic saves, storage, media server, displays, presentation window, menus, updates.
 src/controller/   The React controller.
-  platform/       The only code that touches Tauri (tauri.ts), plus a scripted fake and a browser demo.
+  platform/       The Platform the UI sees: wails.ts over the native ports, a scripted fake, and a browser demo.
   runtime.ts      The installed Platform and OutputPort (one of each, created outside React).
   boot.ts         Startup, native menu/key/drag/close wiring, update checks. Returns a disposer.
   state/          One Zustand store, pure derivations, and promise-based dialog requests.
@@ -38,7 +41,7 @@ Both a dark (default) and a light theme are defined from the same tokens. Fonts 
 
 ## Drag and drop
 
-Tauri's native file-drop handler stays enabled so media, shows, teams and sets can be dropped from the desktop. Internal reordering uses dnd-kit, which is driven by pointer events rather than HTML5 drag-and-drop, so the two never compete. Every sortable list also has keyboard reordering and explicit move actions.
+The native file-drop handler stays enabled so media, shows, teams and sets can be dropped from the desktop. Internal reordering uses dnd-kit, which is driven by pointer events rather than HTML5 drag-and-drop, so the two never compete. Every sortable list also has keyboard reordering and explicit move actions.
 
 ## Testing
 

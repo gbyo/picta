@@ -30,6 +30,7 @@ type Config struct {
 	// proxies to Vite instead.
 	Assets  fs.FS
 	Version string
+	Icon    []byte // application icon (PNG)
 }
 
 // Shell is the bound service for app-level calls.
@@ -92,6 +93,7 @@ func Run(config Config) error {
 
 	app := application.New(application.Options{
 		Name:        "Picta",
+		Icon:        config.Icon,
 		Description: "Game-day production software for digital scorer's tables.",
 		Services: []application.Service{
 			application.NewService(shell),

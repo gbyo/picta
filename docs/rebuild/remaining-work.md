@@ -24,12 +24,13 @@ Fix (decided with the user): on Linux only, `Media.startLoopback` serves the sam
 - Parity checks not yet exercised on GTK4: menu accelerators, file drop, open/save dialogs, media preflight (H.264/AAC) on Linux.
 - Windows build is not verified at all.
 
-## Phase 4: remove Tauri (approved by the user once parity holds)
+## Phase 4: Tauri removal (done)
 
-- Delete `src-tauri/`, the `@tauri-apps/*` packages and `tauri` script, `src/app/hosts/tauri.ts`, `src/controller/platform/tauri.ts`, the Tauri branch of `hosts/detect.ts` and `main.tsx`, the `TAURI_` envPrefix in `vite.config.ts`, and the Rust entries in `.gitignore` and `.prettierignore`.
-- Rewrite `.github/workflows/ci.yml` (Ubuntu 24.04, Node 22, Go, wails3, npm and Go caches, fmt/tsc/vitest/vite build, gofmt/vet/test, build smoke, path filters, optional macOS/Windows smoke) and `release.yml`.
-- Update README, `docs/controller.md`, `docs/reliability.md`: Linux baseline Ubuntu 24.04, `npm install`, `npm run dev:app` / `wails3 dev`, `npm test`, `go test ./...`, build command.
-- Run everything green and commit.
+`src-tauri/`, all `@tauri-apps/*` packages, both Tauri hosts and the Tauri branches of host detection are gone. Icons moved to `build/icons`. The production CSP Tauri had is restored as a build-time meta tag (`vite.config.ts`), allowing media only from the app origin and `http://127.0.0.1:*`. CI (`.github/workflows/ci.yml`) is Ubuntu 24.04 + Node 22 + Go with npm and Go caches, path filters, a bindings-drift check, an advisory Linux integration job, and Windows/macOS smoke builds. The release workflow (`release.yml`) builds a Linux tarball, Windows x64/arm64 executables and a universal macOS DMG via `tools/package/`.
+
+Verified locally: `npm run verify` (370 tests), `go vet`, `go test`, production build; the production binary boots and renders the full controller under Xvfb on Ubuntu 24.04 (`tools/linux-dev/smoke.sh`); the macOS DMG builds universal and ad-hoc signed; the Windows executable cross-compiles and vets for amd64 and arm64.
+
+Not verified: the GitHub workflows have never run (YAML only passes a prettier check); the Linux tarball has only been built for arm64 in the container, not x86_64; the Windows executable has never been run; DMG is not notarized; Windows has no embedded icon or manifest yet.
 
 ## Phases 5 to 10 (not started)
 

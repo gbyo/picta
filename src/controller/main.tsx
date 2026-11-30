@@ -15,9 +15,7 @@ async function start(): Promise<void> {
   const platform =
     host === 'wails'
       ? (await import('./platform/wails')).createWailsPlatform()
-      : host === 'tauri'
-        ? (await import('./platform/tauri')).createTauriPlatform()
-        : (await import('./platform/demo')).createDemoPlatform();
+      : (await import('./platform/demo')).createDemoPlatform();
   install(platform);
   setState({ theme: storedTheme() });
   document.documentElement.dataset['theme'] = storedTheme();

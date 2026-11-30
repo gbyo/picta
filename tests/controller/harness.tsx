@@ -1,7 +1,7 @@
 /**
  * Test harness for the controller: a scripted Platform with a FakeOutput, so
  * operator workflows run end to end — React, store, actions and output
- * contract — without Tauri or a presentation window.
+ * contract — without a native host or a presentation window.
  */
 
 import { render, screen, waitFor } from '@testing-library/react';

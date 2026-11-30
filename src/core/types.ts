@@ -1,7 +1,7 @@
 /**
  * Shared value types for Picta.
  *
- * Everything in `src/core` is pure: no Tauri imports, no DOM, no I/O.
+ * Everything in `src/core` is pure: no native-host imports, no DOM, no I/O.
  * That keeps the interesting logic (path handling, `.picta` parsing, monitor
  * matching, playback ordering, timers) testable without real hardware.
  */

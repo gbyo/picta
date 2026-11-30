@@ -192,35 +192,46 @@ Unsaved changes are stored in machine-local crash recovery and offered for resto
 
 ## Development
 
-Picta is built with Tauri 2, React 19, TypeScript, Vite, Tailwind CSS v4, and shadcn/ui components using Base UI, with Lucide icons.
+Picta is a Go application on [Wails v3](https://v3.wails.io) hosting a React 19, TypeScript, Vite and Tailwind CSS v4 interface (shadcn/ui components on Base UI, Lucide icons). Linux is the primary platform; macOS and Windows are built and tested in CI.
 
-The audience output uses a separate lightweight renderer (`present.html`), keeping the presentation surface isolated from the operator interface.
+The audience output uses a separate lightweight renderer (`present.html`), keeping the presentation surface isolated from the operator interface. Everything native (files, atomic saves, preferences, crash recovery, media serving, display placement, update checks) is Go code in `native/`.
 
-For architectural details, see [docs/controller.md](docs/controller.md).
+For architectural details, see [docs/controller.md](docs/controller.md) and [docs/rebuild/](docs/rebuild/).
 
 ### Requirements
 
 - Node.js 22.22 or newer
-- Rust stable
-- [Tauri 2 platform prerequisites](https://v2.tauri.app/start/prerequisites/)
+- Go 1.26 or newer
+- The Wails CLI: `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0`
+- Linux (Ubuntu 24.04 or newer is the baseline): `sudo apt install pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`. At run time, video also needs `gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav`.
+- macOS: Xcode command line tools. Windows: the WebView2 runtime (included in current Windows).
 
 ### Run locally
 
 ```sh
 npm ci
 npm run dev          # Browser preview with simulated output and sample show
-npm run tauri dev    # Desktop application
+npm run dev:app      # Desktop application (wails3 dev: Vite hot reload, Go rebuilds on change)
 ```
 
 ### Verify and build
 
 ```sh
-npm run verify
-npm run build
+npm run verify       # formatting, typecheck, frontend tests
+go vet ./... && go test ./...
+npm run build:app    # frontend + production binary in bin/picta
+```
 
-cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
+Packaging: `tools/package/linux.sh <version>`, `tools/package/macos.sh <version>` (both expect `npm run build` first). Windows builds with `go build -tags production -ldflags=-H=windowsgui`.
+
+After changing exported Go methods used by the frontend, run `npm run bindings` to regenerate `src/app/hosts/bindings`.
+
+Real-WebKitGTK checks run in an Ubuntu 24.04 container, for example on a Mac:
+
+```sh
+docker build -t picta-linux-dev tools/linux-dev
+docker run --rm -v "$PWD":/src -v picta-go-cache:/root/go -w /src picta-linux-dev tools/linux-dev/integration.sh x11
+docker run --rm -v "$PWD":/src -v picta-go-cache:/root/go -w /src picta-linux-dev tools/linux-dev/smoke.sh
 ```
 
 ## Offline by design
@@ -229,7 +240,7 @@ Picta has no required cloud service, telemetry, CDN assets, or runtime network d
 
 Media, rosters, statistics, layouts, and show configurations are managed locally.
 
-Optional update checks run through Rust, notify the operator when an update is available, and never run while output is live.
+Optional update checks run in the native layer, notify the operator when an update is available, and never run while output is live.
 
 ---
 

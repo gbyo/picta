@@ -10,6 +10,12 @@
  * registered file with proper Range support, which is what lets WebKitGTK and
  * GStreamer seek. Unknown tokens, unsupported types, folders and missing or
  * unreadable files are refused; the URL never carries the path itself.
+ *
+ * WebKitGTK hands media URLs to GStreamer, which cannot open a custom scheme
+ * such as wails://, so on Linux videos fail to load through the scheme
+ * handler. There, startLoopback also serves the very same handler on a random
+ * port of 127.0.0.1 and Allow returns absolute URLs to it. That listener
+ * serves nothing but unguessable media tokens, never the app UI.
  * @module
  */
 

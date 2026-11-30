@@ -7,7 +7,7 @@
  */
 
 import type { EventBus } from './app/native.js';
-import { hostBus, hostKind } from './app/hosts/detect.js';
+import { hostBus } from './app/hosts/detect.js';
 import { renderScoreboard } from './app/scoreboard-ui.js';
 import {
   EVENT_BACKGROUND,
@@ -789,10 +789,9 @@ async function main(): Promise<void> {
   const host = await hostBus();
   if (!host) return;
   bus = host;
-  // The Wails host reveals only after confirming placement; the Tauri host
-  // keeps the whole window hidden until then, so there is nothing to wait for.
+  // The window stays concealed (black) until the host confirms it is on the
+  // chosen display and reveals it.
   const concealment = document.documentElement.classList;
-  if (hostKind() !== 'wails') concealment.remove('concealed');
   await bus.listen(EVENT_PRESENT_REVEAL, () => concealment.remove('concealed'));
   await bus.listen(EVENT_PRESENT_CONCEAL, () => concealment.add('concealed'));
   await bus.listen<ShowRequest>(EVENT_SHOW, (payload) => queueMedia({ ...payload, type: 'image' }));

@@ -3,7 +3,7 @@
  *
  * Picta must never mark a player as shown because a queue moved on.  Playback
  * is injected so the rule that decides "did the audience actually see this?"
- * stays pure and testable, away from Tauri and the DOM.
+ * stays pure and testable, away from the native host and the DOM.
  */
 
 import type { Cue, EventState, Player, Team } from './domain.js';

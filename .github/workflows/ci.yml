@@ -3,47 +3,86 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  # The Linux job remains the required full validation, including the native
-  # Rust checks that need WebKitGTK. The smaller platform matrix catches
-  # frontend and packaging-facing differences without tripling clippy/build
-  # time on every pull request.
+  # The required validation. Linux is the primary platform; Ubuntu 24.04 is
+  # the baseline (GTK 4.14, WebKitGTK 6.0).
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
         with:
-          components: rustfmt, clippy
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+          go-version-file: go.mod
+          cache: true
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
 
       - run: npm ci
       - name: Check formatting (TypeScript)
         run: npm run fmt:check
       - name: Typecheck
         run: npm run check
-      - name: Unit tests
+      - name: Unit tests (frontend)
         run: npm test
+      - name: Build frontend
+        run: npm run build
 
-      - name: Check formatting (Rust)
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
-      - name: Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Check formatting (Go)
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Unit tests (Go)
+        run: go test ./...
+      - name: Build the application
+        run: go build -tags production -trimpath -buildvcs=false -o bin/picta .
 
+      - name: Check generated bindings are current
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          npm run bindings
+          npx prettier --write --ignore-path /dev/null "src/app/hosts/bindings/**/*.ts"
+          git diff --exit-code -- src/app/hosts/bindings
+
+  # Real WebKitGTK, GStreamer and GTK4 under a virtual display: video plays
+  # and seeks through the media server, images decode. It cannot check real
+  # multi-monitor placement. Advisory until it has proven stable on hosted
+  # runners (they restrict the user namespaces WebKit's sandbox uses).
+  linux-integration:
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev libwebkitgtk-6.0-dev \
+            xvfb x11-xserver-utils dbus ffmpeg \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+      - run: tools/linux-dev/integration.sh x11
+
+  # Cheap proof that macOS and Windows still build and pass their tests.
   platform-smoke:
     name: Platform smoke (${{ matrix.os }})
     strategy:
@@ -57,19 +96,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
         with:
-          components: rustfmt
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
+          go-version-file: go.mod
+          cache: true
       - run: npm ci
       - name: Frontend formatting, typecheck, and tests
         run: npm run verify
       - name: Frontend production build
         run: npm run build
-      - name: Rust formatting and unit tests
-        shell: bash
+      - name: Go vet and tests
         run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
-          cargo test --manifest-path src-tauri/Cargo.toml
+          go vet ./...
+          go test ./...
+      - name: Build the application
+        run: go build -tags production -trimpath -buildvcs=false -o bin/picta .

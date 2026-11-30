@@ -8,11 +8,10 @@
 
 import type { EventBus, NativeBridge } from '../native.js';
 
-export type HostKind = 'wails' | 'tauri' | 'browser';
+export type HostKind = 'wails' | 'browser';
 
 export function hostKind(): HostKind {
   if (typeof window === 'undefined') return 'browser';
-  if ('__TAURI_INTERNALS__' in window) return 'tauri';
   const { protocol, hostname } = window.location;
   if (protocol === 'wails:' || hostname === 'wails.localhost') return 'wails';
   return 'browser';
@@ -23,8 +22,6 @@ export async function hostNative(): Promise<NativeBridge | null> {
   switch (hostKind()) {
     case 'wails':
       return (await import('./wails.js')).createWailsNative();
-    case 'tauri':
-      return (await import('./tauri.js')).createTauriNative();
     default:
       return null;
   }
@@ -35,8 +32,6 @@ export async function hostBus(): Promise<EventBus | null> {
   switch (hostKind()) {
     case 'wails':
       return (await import('./wails.js')).createWailsBus();
-    case 'tauri':
-      return (await import('./tauri.js')).createTauriBus();
     default:
       return null;
   }

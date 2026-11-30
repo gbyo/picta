@@ -2,7 +2,7 @@
  * A self-contained browser preview of the controller (`npm run dev` in a plain
  * browser). It simulates two displays, an output and a sample volleyball show
  * so the operator UI can be explored and reviewed without the desktop shell.
- * Nothing here is used by the Tauri app.
+ * Nothing here is used by the desktop app.
  */
 
 import type { MediaItem, ShowDocument, Team } from '@core/domain.js';

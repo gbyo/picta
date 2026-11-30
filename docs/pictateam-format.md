@@ -62,7 +62,7 @@ team for a new event therefore starts with a clean event state.
 ## Paths and validation
 
 Media paths are stored relative to the `.pictateam` file whenever practical and
-use forward slashes. The Rust boundary accepts only the documented file
+use forward slashes. The native boundary accepts only the documented file
 extensions; a path in JSON is not an arbitrary filesystem grant. Invalid JSON,
 unknown sports, duplicate IDs, missing group references, invalid colors and
 unsupported media extensions are rejected with a controller-side message.

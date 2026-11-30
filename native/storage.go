@@ -24,7 +24,7 @@ const (
 	recoveryFileName = "recovery.json"
 )
 
-// NewStorage uses the same folders earlier (Tauri) builds of Picta used, so
+// NewStorage uses the same folders earlier (pre-Wails) builds of Picta used, so
 // preferences and unsaved work carry across the upgrade.
 func NewStorage() (*Storage, error) {
 	config, err := os.UserConfigDir()
@@ -41,7 +41,7 @@ func NewStorage() (*Storage, error) {
 	}, nil
 }
 
-// userDataDir mirrors the platform conventions Tauri's app_data_dir used:
+// userDataDir mirrors the platform conventions earlier builds used:
 // XDG data home on Linux, the config folder elsewhere.
 func userDataDir() (string, error) {
 	if runtime.GOOS != "linux" {

@@ -2,7 +2,7 @@
  * General Picta domain values.
  *
  * This module deliberately contains data and small value types only.  It does
- * not know about Tauri, the DOM, files on disk, or a particular sport.
+ * not know about the native host, the DOM, files on disk, or a particular sport.
  */
 
 export type MediaType = 'image' | 'video';
