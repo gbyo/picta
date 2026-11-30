@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -142,6 +143,9 @@ func TestMissingAndUnreadableFiles(t *testing.T) {
 		t.Fatalf("missing: %d", got)
 	}
 
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod cannot make a file unreadable on Windows")
+	}
 	if os.Getuid() == 0 {
 		t.Skip("root can read anything")
 	}
