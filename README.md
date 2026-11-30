@@ -1,12 +1,8 @@
 # Picta
 
-**Janky desktop utility for running legacy Sideline Interactive tables.**
-
 Picta is a local desktop app for putting useful things on digital scorer's tables: scores, sponsor ads, player stats, lineup videos, and the occasional giant school logo.
 
-It started as a way to make some old Sideline Interactive LED tables useful again and has since accumulated considerably more software than that probably required.
-
-Picta supports **volleyball and basketball**. It runs locally, does not need a cloud service, and is built around the very wide displays commonly found on scorer's tables rather than pretending they're normal TVs.
+It started as a way to make some old Sideline Interactive LED tables useful again. Picta supports **volleyball and basketball**.
 
 ## What it does
 
