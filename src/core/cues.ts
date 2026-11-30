@@ -3,9 +3,14 @@
 import type { Cue } from './domain.js';
 
 export interface CueRunner {
-  /** Return true only after the cue actually rendered/played. */
-  run(cue: Cue, index: number, total: number): Promise<boolean>;
+  /**
+   * Return true only after the cue actually rendered/played. With `hold`, a
+   * cue that played stays on screen and resolves only when cancelled.
+   */
+  run(cue: Cue, index: number, total: number, hold: boolean): Promise<boolean>;
   cancel?(): void;
+  /** Hold was switched off while a cue was being held: let it finish now. */
+  release?(): void;
 }
 
 export interface CueQueueState {
@@ -21,6 +26,8 @@ export type CueOutcome = 'played' | 'failed' | 'cancelled';
 export interface CueQueueHandlers {
   onState?(state: CueQueueState): void;
   onSkipped?(cue: Cue, index: number, reason: 'failed' | 'cancelled'): void;
+  /** A video could not play and its fallback card was shown instead. */
+  onFallback?(cue: Cue, index: number): void;
   onFinished?(): void;
 }
 
@@ -39,6 +46,7 @@ export class CueQueue {
   #generation = 0;
   #runPromise: Promise<void> | null = null;
   #outcomes: CueOutcome[] = [];
+  #hold = false;
 
   constructor(runner: CueRunner, handlers: CueQueueHandlers = {}) {
     this.#runner = runner;
@@ -58,9 +66,25 @@ export class CueQueue {
     return this.#active;
   }
 
+  /**
+   * With hold on, the queue never moves on by itself: each cue stays on
+   * screen until next(), previous() or cancel(). Turning it off releases a
+   * held cue so the sequence continues.
+   */
+  setHold(hold: boolean): void {
+    if (this.#hold === hold) return;
+    this.#hold = hold;
+    if (!hold && this.#active) this.#runner.release?.();
+  }
+
+  get hold(): boolean {
+    return this.#hold;
+  }
+
   /** Resolves with one outcome per cue that was reached. */
-  async play(cues: readonly Cue[]): Promise<CueOutcome[]> {
+  async play(cues: readonly Cue[], options: { hold?: boolean } = {}): Promise<CueOutcome[]> {
     this.cancel(false);
+    this.#hold = options.hold ?? false;
     this.#items = cues.slice();
     this.#index = -1;
     this.#outcomes = [];
@@ -129,15 +153,26 @@ export class CueQueue {
       }
       this.#publish();
       const index = this.#index;
-      let played = false;
-      try {
-        played = await this.#runner.run(cue, index, this.#items.length);
-      } catch {
-        played = false;
-      }
+      let played = await this.#attempt(cue, index);
       if (generation !== this.#generation || !this.#active) return;
+      if (!played && cue.type === 'video' && cue.fallback) {
+        // One bad file must not stop a lineup: show the player's card.
+        this.#items[index] = cue.fallback;
+        this.#publish();
+        this.#handlers.onFallback?.(cue, index);
+        played = await this.#attempt(cue.fallback, index);
+        if (generation !== this.#generation || !this.#active) return;
+      }
       this.#outcomes[index] = played ? 'played' : 'failed';
-      if (!played) this.#handlers.onSkipped?.(cue, index, 'failed');
+      if (!played) this.#handlers.onSkipped?.(this.#items[index] ?? cue, index, 'failed');
+    }
+  }
+
+  async #attempt(cue: Cue, index: number): Promise<boolean> {
+    try {
+      return await this.#runner.run(cue, index, this.#items.length, this.#hold);
+    } catch {
+      return false;
     }
   }
 

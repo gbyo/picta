@@ -71,6 +71,13 @@ export type OutputStopReason = 'user' | 'exhausted' | 'display-lost';
  */
 export type CueContextKind = 'ordered-group' | 'single-player' | 'single-media';
 
+export interface PlayCuesOptions {
+  /** Hold each cue on screen until next/previous/cancel (lineup auto-advance off). */
+  hold?: boolean;
+  sources?: ReadonlyMap<string, string>;
+  photos?: ReadonlyMap<string, string>;
+}
+
 export interface CueContext {
   kind: CueContextKind;
   /** Short operator-facing name, e.g. "Starting Lineup" or "#14 Dana Whitfield". */
@@ -154,8 +161,9 @@ export class OutputController {
     this.#mediaUrl = mediaUrl;
     this.#cueQueue = new CueQueue(
       {
-        run: (cue) => this.#runCue(cue),
+        run: (cue, _index, _total, hold) => this.#runCue(cue, hold),
         cancel: () => this.#cancelCuePresentation(),
+        release: () => this.#releaseHeldCue(),
       },
       {
         onState: (state) => this.#handlers.onCueState(state),
@@ -165,6 +173,10 @@ export class OutputController {
           this.#handlers.onWarning(
             `Skipped ${cue.type.replace('-', ' ')} because it could not play.`,
           );
+        },
+        onFallback: (cue) => {
+          const name = cue.type === 'video' ? (cue.label ?? 'A player') : 'A player';
+          this.#handlers.onWarning(`${name}'s intro video could not play, so the card was shown.`);
         },
       },
     );
@@ -512,23 +524,30 @@ export class OutputController {
   async playCues(
     cues: readonly Cue[],
     context: CueContext,
-    sources: ReadonlyMap<string, string> = new Map(),
-    photos: ReadonlyMap<string, string> = new Map(),
+    options: PlayCuesOptions = {},
   ): Promise<CueOutcome[]> {
     if (!this.#active) return [];
     // Sources are held separately so the pure Cue data stays serializable.
-    this.#cueSources = sources;
-    this.#cuePhotos = photos;
+    this.#cueSources = options.sources ?? new Map();
+    this.#cuePhotos = options.photos ?? new Map();
     this.#cueContext = context;
-    return this.#cueQueue.play(cues);
+    return this.#cueQueue.play(cues, { hold: options.hold ?? false });
   }
 
   get cueContext(): CueContext | null {
     return this.#cueQueue.active ? this.#cueContext : null;
   }
 
+  /** End the cue on air and give the program back to the rotation. */
   cancelCue(): void {
+    const wasActive = this.#cueQueue.active;
     this.#cueQueue.cancel();
+    if (wasActive) this.#resumeBackground(this.#machine?.state.currentIndex ?? -1);
+  }
+
+  /** Lineup auto-advance: with hold on, each cue stays up until next/previous/cancel. */
+  setCueHold(hold: boolean): void {
+    this.#cueQueue.setHold(hold);
   }
 
   nextCue(): void {
@@ -660,6 +679,12 @@ export class OutputController {
       (event.event === 'ended' || event.event === 'failed') &&
       event.token === this.#cueToken
     ) {
+      if (event.event === 'ended' && this.#held) {
+        // Held: the last frame stays up until the operator moves on.
+        this.#held.ended = true;
+        return;
+      }
+      this.#held = null;
       const resolve = this.#pendingCueResolve;
       this.#pendingCueResolve = null;
       resolve(event.event === 'ended');
@@ -683,8 +708,33 @@ export class OutputController {
     if (next?.type === 'request') this.#dispatchMedia(next);
   }
 
-  async #runCue(cue: Cue): Promise<boolean> {
+  /** The cue on air is being held: a card with no timer, or a video that ended. */
+  #held: { holdMs: number | null; ended: boolean } | null = null;
+
+  #releaseHeldCue(): void {
+    const held = this.#held;
+    if (!held || !this.#pendingCueResolve) return;
+    this.#held = null;
+    if (held.ended) {
+      const finish = this.#pendingCueResolve;
+      this.#pendingCueResolve = null;
+      finish(true);
+    } else if (held.holdMs !== null) {
+      this.#cueTimer = window.setTimeout(
+        () => {
+          this.#cueTimer = null;
+          const finish = this.#pendingCueResolve;
+          this.#pendingCueResolve = null;
+          finish?.(true);
+        },
+        Math.max(250, held.holdMs),
+      );
+    }
+  }
+
+  async #runCue(cue: Cue, hold = false): Promise<boolean> {
     if (!this.#active) return false;
+    this.#held = null;
     this.#clearTimer();
     const wasCurrent = this.#machine?.state.currentIndex ?? -1;
     this.#cueToken += 1;
@@ -730,6 +780,10 @@ export class OutputController {
           : 1000;
     return new Promise<boolean>((resolve) => {
       this.#pendingCueResolve = resolve;
+      if (hold) {
+        this.#held = { holdMs, ended: false };
+        return;
+      }
       if (holdMs !== null) {
         this.#cueTimer = window.setTimeout(
           () => {
@@ -762,6 +816,7 @@ export class OutputController {
 
   #cancelCuePresentation(): void {
     this.#clearTimer();
+    this.#held = null;
     const dismissedToken = this.#cueToken;
     this.#cueToken += 1;
     const resolve = this.#pendingCueResolve;

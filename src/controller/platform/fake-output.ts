@@ -25,6 +25,8 @@ export interface FakeOutputOptions {
   imageMs?: number;
   /** Advance the rotation on timers. Tests usually drive it explicitly. */
   autoAdvance?: boolean;
+  /** Video cue paths that fail to play, to exercise card fallback. */
+  failVideos?: string[];
 }
 
 export interface RecordedCall {
@@ -54,11 +56,16 @@ export class FakeOutput implements OutputPort {
     this.options = options;
     this.#queue = new CueQueue(
       {
-        run: (cue) => this.#runCue(cue),
+        run: (cue, _index, _total, hold) => this.#runCue(cue, hold),
         cancel: () => this.#cancelCuePresentation(),
+        release: () => this.#releaseHeld(),
       },
       {
         onState: (state) => this.#handlers.onCueState(state),
+        onFallback: (cue) =>
+          this.#handlers.onWarning(
+            `${cue.type === 'video' ? (cue.label ?? 'A player') : 'A player'}'s intro video could not play, so the card was shown.`,
+          ),
         onSkipped: (cue, _index, reason) => {
           if (reason === 'failed')
             this.#handlers.onWarning(
@@ -264,12 +271,16 @@ export class FakeOutput implements OutputPort {
     return outcomes[0] ?? 'failed';
   }
 
-  async playCues(cues: readonly Cue[], context: CueContext): Promise<CueOutcome[]> {
-    this.#record('playCues', cues, context);
+  async playCues(
+    cues: readonly Cue[],
+    context: CueContext,
+    options: { hold?: boolean } = {},
+  ): Promise<CueOutcome[]> {
+    this.#record('playCues', cues, context, options);
     if (!this.#active) return [];
     this.#context = context;
     this.#clearTimer();
-    const outcomes = await this.#queue.play(cues);
+    const outcomes = await this.#queue.play(cues, { hold: options.hold ?? false });
     if (this.#active && !this.#queue.active && this.#index >= 0) this.#show(this.#index);
     return outcomes;
   }
@@ -277,6 +288,10 @@ export class FakeOutput implements OutputPort {
   cancelCue(): void {
     this.#record('cancelCue');
     this.#queue.cancel();
+  }
+  setCueHold(hold: boolean): void {
+    this.#record('setCueHold', hold);
+    this.#queue.setHold(hold);
   }
   nextCue(): void {
     this.#record('nextCue');
@@ -289,6 +304,11 @@ export class FakeOutput implements OutputPort {
 
   /** Test hook: finish the cue on air as though it played to the end. */
   completeCue(played = true): void {
+    if (played && this.#heldCue) {
+      // Held: it stays on screen until next/previous/cancel or release.
+      this.#heldEnded = true;
+      return;
+    }
     if (this.#cueTimer !== null) clearTimeout(this.#cueTimer);
     this.#cueTimer = null;
     const resolve = this.#cueResolve;
@@ -301,8 +321,30 @@ export class FakeOutput implements OutputPort {
     this.stop('display-lost');
   }
 
-  #runCue(cue: Cue): Promise<boolean> {
+  #heldCue = false;
+  #heldEnded = false;
+
+  #releaseHeld(): void {
+    if (!this.#heldCue) return;
+    this.#heldCue = false;
+    if (this.#heldEnded) {
+      this.#heldEnded = false;
+      this.completeCue(true);
+    } else if (this.options.autoAdvance) {
+      this.#cueTimer = setTimeout(() => this.completeCue(true), 250);
+    }
+  }
+
+  #runCue(cue: Cue, held = false): Promise<boolean> {
     if (!this.#active) return Promise.resolve(false);
+    this.#heldCue = held;
+    this.#heldEnded = false;
+    if (
+      this.options.failVideos &&
+      cue.type === 'video' &&
+      this.options.failVideos.includes(cue.path)
+    )
+      return Promise.resolve(false);
     const hold =
       cue.type === 'video'
         ? (this.options.videoMs ?? 8000)
@@ -311,12 +353,14 @@ export class FakeOutput implements OutputPort {
           : 1000;
     return new Promise<boolean>((resolve) => {
       this.#cueResolve = resolve;
-      if (this.options.autoAdvance)
+      if (this.options.autoAdvance && !held)
         this.#cueTimer = setTimeout(() => this.completeCue(true), Math.max(250, hold));
     });
   }
 
   #cancelCuePresentation(): void {
+    this.#heldCue = false;
+    this.#heldEnded = false;
     if (this.#cueTimer !== null) clearTimeout(this.#cueTimer);
     this.#cueTimer = null;
     const resolve = this.#cueResolve;

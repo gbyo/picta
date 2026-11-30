@@ -3,6 +3,7 @@ import { defaultMediaSet } from '../src/core/media.js';
 import { FULL_LAYOUT, HALF_HALF_LAYOUT } from '../src/core/layouts.js';
 import {
   EVENT_BACKGROUND,
+  EVENT_CUE,
   EVENT_CUE_END,
   EVENT_LAYOUT,
   EVENT_READY,
@@ -275,5 +276,124 @@ describe('OutputController readiness and run boundaries', () => {
     expect(mocks.emitTo.mock.calls.some(([, event]) => event === EVENT_LAYOUT)).toBe(true);
     controller.stop();
     expect(controller.active).toBe(false);
+  });
+});
+
+describe('cue endings', () => {
+  const card: Cue = {
+    type: 'player-card',
+    playerId: 'p1',
+    target: 'program',
+    holdMs: 1000,
+    number: '1',
+    name: 'Player',
+    position: 'OH',
+    stats: [],
+  };
+  const backgrounds = () =>
+    mocks.emitTo.mock.calls.filter(([, event]) => event === EVENT_BACKGROUND).length;
+
+  async function liveWithMedia(state = handlers()) {
+    const controller = new OutputController(state, bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
+    const shown = backgroundRequest();
+    send(EVENT_RESULT, { token: shown.token, ok: true, sessionToken: shown.sessionToken });
+    return controller;
+  }
+
+  it('resumes the rotation after a cue is ended early', async () => {
+    const controller = await liveWithMedia();
+    const pending = controller.playCue(card, { kind: 'single-player', label: '#1 Player' });
+    await Promise.resolve();
+    const before = backgrounds();
+    controller.cancelCue();
+    await pending;
+    expect(backgrounds()).toBeGreaterThan(before);
+  });
+});
+
+describe('lineup cues', () => {
+  const card = (id: string): Extract<Cue, { type: 'player-card' }> => ({
+    type: 'player-card',
+    playerId: id,
+    target: 'program',
+    holdMs: 1000,
+    number: id,
+    name: `Player ${id}`,
+    position: '',
+    stats: [],
+  });
+  const video = (id: string): Cue => ({
+    type: 'video',
+    target: 'program',
+    path: `/${id}.mp4`,
+    playerId: id,
+    label: `Player ${id}`,
+    fallback: card(id),
+  });
+  const cues = () =>
+    mocks.emitTo.mock.calls
+      .filter(([, event]) => event === EVENT_CUE)
+      .map(([, , payload]) => payload as { cue: Cue; token: number; sessionToken: number });
+
+  async function live(state = handlers()) {
+    const controller = new OutputController(state, bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
+    return controller;
+  }
+
+  it('shows the player card when an intro video cannot play, and carries on', async () => {
+    const state = handlers();
+    const controller = await live(state);
+    const pending = controller.playCues([video('1'), card('2')], {
+      kind: 'ordered-group',
+      label: 'Starting lineup',
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = cues().at(-1)!;
+    expect(first.cue.type).toBe('video');
+    send(EVENT_PLAYBACK, {
+      token: first.token,
+      event: 'failed',
+      ok: false,
+      sessionToken: first.sessionToken,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cues().at(-1)!.cue).toMatchObject({ type: 'player-card', playerId: '1' });
+    expect(state.warnings.some((text) => text.includes('Player 1'))).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(cues().at(-1)!.cue).toMatchObject({ type: 'player-card', playerId: '2' });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(pending).resolves.toEqual(['played', 'played']);
+  });
+
+  it('with hold, a card stays up until Next and an ended video holds its last frame', async () => {
+    const controller = await live();
+    void controller.playCues(
+      [card('1'), video('2'), card('3')],
+      { kind: 'ordered-group', label: 'Starting lineup' },
+      { hold: true },
+    );
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cues().at(-1)!.cue).toMatchObject({ playerId: '1' });
+    controller.nextCue();
+    await vi.advanceTimersByTimeAsync(0);
+    const playing = cues().at(-1)!;
+    expect(playing.cue).toMatchObject({ type: 'video', playerId: '2' });
+    send(EVENT_PLAYBACK, {
+      token: playing.token,
+      event: 'ended',
+      ok: true,
+      sessionToken: playing.sessionToken,
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(cues().at(-1)!.cue).toMatchObject({ playerId: '2' });
+    expect(controller.cueActive).toBe(true);
+    // Turning auto-advance back on releases the held video and continues.
+    controller.setCueHold(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cues().at(-1)!.cue).toMatchObject({ playerId: '3' });
   });
 });

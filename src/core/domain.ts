@@ -282,6 +282,10 @@ export interface VideoCue {
   path: string;
   playerId?: string;
   label?: string;
+  /** Shown instead when the video cannot play (a lineup player's card). */
+  fallback?: PlayerCardCue;
+  /** Lineup opener or closer, for operator labels. */
+  role?: 'opener' | 'closer';
 }
 
 export interface ImageCue {

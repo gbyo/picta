@@ -73,8 +73,14 @@ export interface OutputPort {
   previous(): void;
   jumpTo(itemId: string): void;
   playCue(cue: Cue, context: CueContext): Promise<CueOutcome>;
-  playCues(cues: readonly Cue[], context: CueContext): Promise<CueOutcome[]>;
+  playCues(
+    cues: readonly Cue[],
+    context: CueContext,
+    options?: { hold?: boolean },
+  ): Promise<CueOutcome[]>;
   cancelCue(): void;
+  /** Lineup auto-advance: with hold on, each cue stays up until Next. */
+  setCueHold(hold: boolean): void;
   nextCue(): void;
   previousCue(): void;
 }
