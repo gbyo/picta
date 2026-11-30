@@ -2,7 +2,7 @@
  * A self-contained browser preview of the controller (`npm run dev` in a plain
  * browser). It simulates two displays, an output and a sample volleyball show
  * so the operator UI can be explored and reviewed without the desktop shell.
- * Nothing here is used by the Tauri app.
+ * Nothing here is used by the desktop app.
  */
 
 import type { MediaItem, ShowDocument, Team } from '@core/domain.js';
@@ -81,7 +81,7 @@ function demoShow(): ShowDocument {
     media: index === 2 ? { introVideo: { path: '/Demo/Players/avery.mp4' } } : {},
   }));
   const team: Team = {
-    version: 1,
+    version: 2,
     id: 'team-demo',
     name: 'Wildcats',
     sport: 'volleyball',
@@ -106,6 +106,7 @@ function demoShow(): ShowDocument {
         playerIds: [players[2]!.id, players[6]!.id, players[9]!.id],
       },
     ],
+    introOrder: players.slice(0, 6).map((p) => p.id),
   };
   const score = {
     ...defaultVolleyballScore(team),
@@ -130,6 +131,8 @@ function demoShow(): ShowDocument {
       },
     },
     team: { kind: 'inline', data: team },
+    teamSide: 'home',
+    opponent: { kind: 'quick', opponent: { name: 'Eagles', color: '#9a1b2f' } },
     event: {
       stats: {
         'player-3': { kills: 6, attackErrors: 2, attempts: 15, aces: 1, digs: 4 },
@@ -160,6 +163,7 @@ export function createDemoPlatform(): Platform {
     native: false,
     pathStyle: async () => 'posix',
     assetUrl: (path) => artwork(path),
+    subscribeAssetUrls: () => () => undefined,
     createOutput: (handlers) =>
       new FakeOutput(handlers, { stageDelayMs: 280, autoAdvance: true, videoMs: 6000 }),
     displays: {
@@ -271,6 +275,7 @@ export function createDemoPlatform(): Platform {
       onMenu: async () => () => undefined,
       onPresentationKey: async () => () => undefined,
       onFileDrag: async () => () => undefined,
+      onPresentationLost: async () => () => undefined,
       onCloseRequested: async () => () => undefined,
     },
   };

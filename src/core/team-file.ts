@@ -1,13 +1,27 @@
 /** Parser and serializer for the portable `.pictateam` format. */
 
-import type { MediaRef, Player, PlayerGroup, Team } from './domain.js';
+import type { LegacyTeamSport, MediaRef, Player, PlayerGroup, Team } from './domain.js';
 import { isSupportedImagePath, isSupportedVideoPath } from './media.js';
 import { resolveStoredPath, storedPathFor, type PathStyle } from './paths.js';
-import { makeCustomSport, type CustomSportDefinition } from './sports.js';
+import { isSportId, type SportId } from './sports.js';
 import { validateTeamReferences } from './teams.js';
 
-export const TEAM_FORMAT_VERSION = 1;
-export const TEAM_MAX_SUPPORTED_VERSION = 1;
+export const TEAM_FORMAT_VERSION = 2;
+export const TEAM_MAX_SUPPORTED_VERSION = 2;
+
+/** Sports a version 1 team file could name. Only two are still supported. */
+const V1_SPORTS = [
+  'volleyball',
+  'basketball',
+  'soccer',
+  'football',
+  'baseball',
+  'softball',
+  'custom',
+];
+
+/** v1 default groups whose order is the natural starting-lineup intro order. */
+const V1_STARTING_GROUPS = ['starting-lineup', 'starters'];
 
 export type TeamParseErrorKind =
   | 'invalid-json'
@@ -20,7 +34,20 @@ export type TeamParseErrorKind =
   | 'invalid-sport';
 
 export type TeamParseResult =
-  { ok: true; value: Team } | { ok: false; kind: TeamParseErrorKind; message: string };
+  | {
+      ok: true;
+      value: Team;
+      /** Set when the team opens read-only, with the reason to show the operator. */
+      readOnly?: string;
+    }
+  | { ok: false; kind: TeamParseErrorKind; message: string };
+
+/** Why a team cannot be edited or saved, or null when it can. */
+export function teamReadOnlyReason(team: Pick<Team, 'legacy' | 'name'>): string | null {
+  if (!team.legacy) return null;
+  const sport = team.legacy.sport;
+  return `${team.name} is a ${sport} team from an older Picta. Picta now supports volleyball and basketball only, so this team opens read-only and is never rewritten.`;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -52,54 +79,18 @@ function parseMediaRef(
   return { path: value.trim() };
 }
 
-function parseCustomSport(value: unknown): CustomSportDefinition | string | undefined {
+function parseTeamMedia(
+  value: unknown,
+  label: string,
+  accept: 'image' | 'image-or-video',
+): MediaRef | undefined | string {
   if (value === undefined) return undefined;
-  if (
-    !isObject(value) ||
-    typeof value['name'] !== 'string' ||
-    value['name'].trim() === '' ||
-    !Array.isArray(value['stats'])
-  ) {
-    return 'This team has an invalid custom sport definition.';
-  }
-  const stats: { id: string; label: string; shortLabel: string }[] = [];
-  const statIds = new Set<string>();
-  for (let i = 0; i < value['stats'].length; i += 1) {
-    const raw = value['stats'][i];
-    if (
-      !isObject(raw) ||
-      !validId(raw['id']) ||
-      !validId(raw['label']) ||
-      !validId(raw['shortLabel'])
-    ) {
-      return `Custom sport statistic ${i + 1} is invalid.`;
-    }
-    if (statIds.has(raw['id'])) return `Custom sport statistic ${i + 1} duplicates an id.`;
-    statIds.add(raw['id']);
-    stats.push({ id: raw['id'], label: raw['label'], shortLabel: raw['shortLabel'] });
-  }
-  const positionIds = new Set<string>();
-  if (value['positions'] !== undefined && !Array.isArray(value['positions'])) {
-    return 'This team has invalid custom sport positions.';
-  }
-  const positions: { id: string; label: string; shortLabel: string }[] = [];
-  if (Array.isArray(value['positions'])) {
-    for (let i = 0; i < value['positions'].length; i += 1) {
-      const raw = value['positions'][i];
-      if (
-        !isObject(raw) ||
-        !validId(raw['id']) ||
-        !validId(raw['label']) ||
-        !validId(raw['shortLabel'])
-      ) {
-        return `Custom sport position ${i + 1} is invalid.`;
-      }
-      if (positionIds.has(raw['id'])) return `Custom sport position ${i + 1} duplicates an id.`;
-      positionIds.add(raw['id']);
-      positions.push({ id: raw['id'], label: raw['label'], shortLabel: raw['shortLabel'] });
-    }
-  }
-  return makeCustomSport(value['name'], stats, positions);
+  if (typeof value !== 'string' || value.trim() === '' || value.includes('\0'))
+    return `The team has an invalid ${label} path.`;
+  const valid =
+    isSupportedImagePath(value) || (accept === 'image-or-video' && isSupportedVideoPath(value));
+  if (!valid) return `The team has an unsupported ${label} file.`;
+  return { path: value.trim() };
 }
 
 function parsePlayer(value: unknown, index: number): Player | string {
@@ -192,12 +183,8 @@ export function parseTeam(text: string): TeamParseResult {
     );
   if (!validId(raw['id']) || typeof raw['name'] !== 'string' || raw['name'].trim() === '')
     return fail('invalid-team', 'A team needs an id and name.');
-  if (
-    typeof raw['sport'] !== 'string' ||
-    !['volleyball', 'basketball', 'soccer', 'football', 'baseball', 'softball', 'custom'].includes(
-      raw['sport'],
-    )
-  )
+  const sport = raw['sport'];
+  if (typeof sport !== 'string' || !(version === 1 ? V1_SPORTS.includes(sport) : isSportId(sport)))
     return fail('invalid-sport', 'This team uses an unsupported sport.');
   if (
     !isObject(raw['colors']) ||
@@ -205,10 +192,11 @@ export function parseTeam(text: string): TeamParseResult {
     !validColor(raw['colors']['secondary'])
   )
     return fail('invalid-team', 'A team needs valid primary and secondary hex colors.');
-  const customSport = raw['sport'] === 'custom' ? parseCustomSport(raw['customSport']) : undefined;
-  if (typeof customSport === 'string') return fail('invalid-sport', customSport);
-  if (raw['sport'] === 'custom' && customSport === undefined)
+  if (sport === 'custom' && !isObject(raw['customSport']))
     return fail('invalid-sport', 'Custom teams must include their custom sport definition.');
+  const legacy: LegacyTeamSport | undefined = isSportId(sport)
+    ? undefined
+    : { sport, ...(raw['customSport'] === undefined ? {} : { customSport: raw['customSport'] }) };
   if (!Array.isArray(raw['players']) || !Array.isArray(raw['groups']))
     return fail('invalid-team', 'A team needs players and groups arrays.');
   const players: Player[] = [];
@@ -223,19 +211,45 @@ export function parseTeam(text: string): TeamParseResult {
     if (typeof group === 'string') return fail('invalid-group', group);
     groups.push(group);
   }
+  const shortName = raw['shortName'];
+  if (shortName !== undefined && (typeof shortName !== 'string' || shortName.trim().length > 12))
+    return fail('invalid-team', 'The team short name must be text of at most 12 characters.');
+  const logo = parseTeamMedia(raw['logo'], 'logo', 'image');
+  if (typeof logo === 'string') return fail('invalid-team', logo);
+  const opener = parseTeamMedia(raw['opener'], 'opener', 'image-or-video');
+  if (typeof opener === 'string') return fail('invalid-team', opener);
+  const closer = parseTeamMedia(raw['closer'], 'closer', 'image-or-video');
+  if (typeof closer === 'string') return fail('invalid-team', closer);
+  let introOrder: string[];
+  if (version === 1) {
+    const starting = groups.find((group) => V1_STARTING_GROUPS.includes(group.id));
+    introOrder = legacy || !starting ? [] : starting.playerIds.slice();
+  } else {
+    const order = raw['introOrder'] ?? [];
+    if (!Array.isArray(order) || order.some((item) => !validId(item)))
+      return fail('invalid-team', 'The team has an invalid intro order.');
+    introOrder = order.map((item) => String(item));
+  }
   const team: Team = {
-    version: 1,
+    version: 2,
     id: raw['id'],
     name: raw['name'].trim(),
-    sport: raw['sport'],
+    ...(typeof shortName === 'string' && shortName.trim() ? { shortName: shortName.trim() } : {}),
+    // A legacy team keeps a placeholder supported id; `legacy` is authoritative.
+    sport: legacy ? 'volleyball' : (sport as SportId),
     colors: { primary: raw['colors']['primary'], secondary: raw['colors']['secondary'] },
+    ...(logo === undefined ? {} : { logo }),
     players,
     groups,
-    ...(customSport === undefined ? {} : { customSport }),
+    introOrder,
+    ...(opener === undefined ? {} : { opener }),
+    ...(closer === undefined ? {} : { closer }),
+    ...(legacy === undefined ? {} : { legacy }),
   };
   const referenceError = validateTeamReferences(team);
   if (referenceError) return fail('invalid-group', referenceError);
-  return { ok: true, value: team };
+  const readOnly = teamReadOnlyReason(team);
+  return readOnly ? { ok: true, value: team, readOnly } : { ok: true, value: team };
 }
 
 function storedRef(
@@ -247,51 +261,84 @@ function storedRef(
 }
 
 export function serializeTeam(team: Team, filePath: string, style: PathStyle): string {
-  const body: Record<string, unknown> = {
+  return `${JSON.stringify(
+    teamBody(team, (ref) => storedRef(ref, filePath, style)),
+    null,
+    2,
+  )}\n`;
+}
+
+/**
+ * The file-format object for a team. `stored` turns a media reference into
+ * the string written to disk (relative to the file, or unchanged).
+ */
+export function teamBody(
+  team: Team,
+  stored: (ref: MediaRef | undefined) => string | undefined = (ref) => ref?.path,
+): Record<string, unknown> {
+  const optional = (key: string, value: unknown) => (value === undefined ? {} : { [key]: value });
+  const players = team.players.map((player) => ({
+    id: player.id,
+    number: player.number,
+    name: player.name,
+    ...(player.position ? { position: player.position } : {}),
+    media: {
+      ...optional('photo', stored(player.media.photo)),
+      ...optional('introVideo', stored(player.media.introVideo)),
+    },
+    ...(player.featuredStats && player.featuredStats.length > 0
+      ? { featuredStats: player.featuredStats.slice(0, 4) }
+      : {}),
+  }));
+  const groups = team.groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    playerIds: group.playerIds.slice(),
+    ...(group.maxPlayers === undefined ? {} : { maxPlayers: group.maxPlayers }),
+  }));
+  // A legacy team is written back in its original version 1 shape.
+  if (team.legacy) {
+    const body = {
+      version: 1,
+      id: team.id,
+      name: team.name,
+      sport: team.legacy.sport,
+      colors: { ...team.colors },
+      players,
+      groups,
+      ...optional('customSport', team.legacy.customSport),
+    };
+    return body;
+  }
+  const body = {
     version: TEAM_FORMAT_VERSION,
     id: team.id,
     name: team.name,
+    ...optional('shortName', team.shortName),
     sport: team.sport,
     colors: { ...team.colors },
-    players: team.players.map((player) => ({
-      id: player.id,
-      number: player.number,
-      name: player.name,
-      ...(player.position ? { position: player.position } : {}),
-      media: {
-        ...(storedRef(player.media.photo, filePath, style) === undefined
-          ? {}
-          : { photo: storedRef(player.media.photo, filePath, style) }),
-        ...(storedRef(player.media.introVideo, filePath, style) === undefined
-          ? {}
-          : { introVideo: storedRef(player.media.introVideo, filePath, style) }),
-      },
-      ...(player.featuredStats && player.featuredStats.length > 0
-        ? { featuredStats: player.featuredStats.slice(0, 4) }
-        : {}),
-    })),
-    groups: team.groups.map((group) => ({
-      id: group.id,
-      name: group.name,
-      playerIds: group.playerIds.slice(),
-      ...(group.maxPlayers === undefined ? {} : { maxPlayers: group.maxPlayers }),
-    })),
+    ...optional('logo', stored(team.logo)),
+    players,
+    groups,
+    introOrder: team.introOrder.slice(),
+    ...optional('opener', stored(team.opener)),
+    ...optional('closer', stored(team.closer)),
   };
-  if (team.sport === 'custom' && team.customSport) {
-    body['customSport'] = {
-      name: team.customSport.name,
-      positions: team.customSport.positions,
-      stats: team.customSport.stats.map(({ id, label, shortLabel }) => ({ id, label, shortLabel })),
-    };
-  }
-  return `${JSON.stringify(body, null, 2)}\n`;
+  return body;
 }
 
 export function resolveTeamPaths(team: Team, filePath: string, style: PathStyle): Team {
   const resolveRef = (ref: MediaRef | undefined): MediaRef | undefined =>
     ref ? { ...ref, path: resolveStoredPath(ref.path, filePath, style) } : undefined;
+  const logo = resolveRef(team.logo);
+  const opener = resolveRef(team.opener);
+  const closer = resolveRef(team.closer);
+  const { logo: _logo, opener: _opener, closer: _closer, ...rest } = team;
   return {
-    ...team,
+    ...rest,
+    ...(logo === undefined ? {} : { logo }),
+    ...(opener === undefined ? {} : { opener }),
+    ...(closer === undefined ? {} : { closer }),
     players: team.players.map((player) => {
       const photo = resolveRef(player.media.photo);
       const introVideo = resolveRef(player.media.introVideo);

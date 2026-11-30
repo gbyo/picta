@@ -4,9 +4,8 @@
  * still the final authority when an item is actually shown.
  */
 
-import { convertFileSrc } from '@tauri-apps/api/core';
 import type { MediaItem } from '../core/domain.js';
-import { allowMedia, pathsExist } from './ipc.js';
+import { native } from './native.js';
 
 export interface MediaPreflightFailure {
   id: string;
@@ -172,10 +171,10 @@ export class MediaPreflightCache {
   ): Promise<MediaPreflightResult> {
     if (items.length === 0) return { total: 0, ready: 0, failed: [] };
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    const sourceForPath = options.sourceForPath ?? convertFileSrc;
+    const sourceForPath = options.sourceForPath ?? ((path: string) => native().mediaUrl(path));
     const probe = options.probe ?? defaultProbe;
-    const exists = options.exists ?? pathsExist;
-    const allow = options.allow ?? allowMedia;
+    const exists = options.exists ?? ((paths: readonly string[]) => native().pathsExist(paths));
+    const allow = options.allow ?? ((paths: readonly string[]) => native().allowMedia(paths));
     const uniquePaths = [...new Set(items.map((item) => item.path))];
     let present: boolean[];
     try {

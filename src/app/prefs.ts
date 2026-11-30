@@ -9,7 +9,7 @@
  * file degrades to defaults; it never throws and never stops Picta starting.
  */
 
-import { loadPrefs, savePrefs } from './ipc.js';
+import { native } from './native.js';
 import type { DisplayHint } from '../core/monitors.js';
 
 export interface Prefs {
@@ -83,7 +83,7 @@ export function parsePrefs(raw: unknown): Prefs {
 
 export async function readPrefs(): Promise<Prefs> {
   try {
-    return parsePrefs(await loadPrefs());
+    return parsePrefs(await native().loadPrefs());
   } catch {
     return { ...emptyPrefs };
   }
@@ -100,7 +100,10 @@ export function writePrefs(prefs: Prefs): void {
     writeHandle = null;
     const value = queued;
     queued = null;
-    if (value) void savePrefs(value).catch(() => undefined);
+    if (value)
+      void native()
+        .savePrefs(value)
+        .catch(() => undefined);
   }, 400);
 }
 
@@ -111,7 +114,7 @@ export async function flushPrefs(prefs: Prefs): Promise<void> {
   }
   queued = null;
   try {
-    await savePrefs(prefs);
+    await native().savePrefs(prefs);
   } catch {
     // Losing window geometry is not worth blocking a quit.
   }

@@ -27,7 +27,7 @@ export const CONTENT_META: Record<
   blank: {
     label: 'Blank',
     icon: Square,
-    hint: 'The Screen background colour.',
+    hint: 'The Layout background colour.',
     tint: 'bg-[oklch(0.30_0_0)]',
   },
 };

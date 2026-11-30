@@ -1,7 +1,7 @@
 /**
  * Test harness for the controller: a scripted Platform with a FakeOutput, so
  * operator workflows run end to end — React, store, actions and output
- * contract — without Tauri or a presentation window.
+ * contract — without a native host or a presentation window.
  */
 
 import { render, screen, waitFor } from '@testing-library/react';
@@ -60,7 +60,8 @@ export function sampleTeam(): Team {
     media: index === 1 ? { introVideo: { path: '/media/bea.mp4' } } : {},
   }));
   return {
-    version: 1,
+    version: 2,
+    introOrder: ['p1', 'p2', 'p3'],
     id: 'team',
     name: 'Wildcats',
     sport: 'volleyball',
@@ -124,11 +125,14 @@ export interface TestPlatform extends Platform {
     chooseFolder: ReturnType<typeof vi.fn>;
     pathsExist: ReturnType<typeof vi.fn>;
     quit: ReturnType<typeof vi.fn>;
+    chooseMedia: ReturnType<typeof vi.fn>;
   };
   emitMenu(id: string): void;
   emitPresentationKey(key: string): void;
   emitFileDrag: Parameters<Platform['events']['onFileDrag']>[0];
   requestClose(): Promise<void>;
+  /** The host reports that it closed the output window. */
+  presentationLost(): void;
 }
 
 export interface PlatformOptions {
@@ -145,6 +149,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
   let key: (key: string) => void = () => undefined;
   let drag: Parameters<Platform['events']['onFileDrag']>[0] = () => undefined;
   let close: () => Promise<void> = async () => undefined;
+  let lost: () => void = () => undefined;
   let output: FakeOutput | null = null;
   const mocks = {
     prepare: vi.fn(async (id: string) => displays.find((display) => display.id === id)!),
@@ -159,6 +164,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     chooseFolder: vi.fn(async () => null as string | null),
     pathsExist: vi.fn(async (paths: string[]) => paths.map(() => true)),
     quit: vi.fn(async () => undefined),
+    chooseMedia: vi.fn(async () => [] as string[]),
   };
   const platform: TestPlatform = {
     native: true,
@@ -169,6 +175,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     mocks,
     pathStyle: async () => 'posix',
     assetUrl: (path) => `asset://${path}`,
+    subscribeAssetUrls: () => () => undefined,
     createOutput: (handlers) => {
       output = new FakeOutput(handlers, options.output ?? {});
       return output;
@@ -188,7 +195,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
       saveTeam: async () => ({ ok: true }),
     },
     dialogs: {
-      chooseMedia: async () => [],
+      chooseMedia: mocks.chooseMedia,
       chooseFolder: mocks.chooseFolder,
       chooseShowToOpen: async () => null,
       chooseShowToSave: mocks.chooseShowToSave,
@@ -245,6 +252,10 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
         drag = handler;
         return () => undefined;
       },
+      onPresentationLost: async (handler) => {
+        lost = handler;
+        return () => undefined;
+      },
       onCloseRequested: async (handler) => {
         close = handler;
         return () => undefined;
@@ -254,6 +265,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     emitPresentationKey: (value) => key(value),
     emitFileDrag: (event) => drag(event),
     requestClose: () => close(),
+    presentationLost: () => lost(),
   };
   // Allow tests to change the topology mid-run.
   (platform as TestPlatform & { setDisplays(next: DisplayInfo[]): void }).setDisplays = (next) => {

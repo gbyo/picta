@@ -1,7 +1,7 @@
 /**
  * Reordering without HTML drag-and-drop.
  *
- * Tauri's native file-drop handler (which Picta needs for importing media from
+ * The native file-drop handler (which Picta needs for importing media from
  * the desktop) intercepts HTML5 drag events on Windows. dnd-kit drives drags
  * from pointer events instead, so mouse, pen and touch reordering coexist with
  * OS file drops, and its keyboard sensor gives a non-pointer alternative

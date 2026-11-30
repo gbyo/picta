@@ -14,7 +14,7 @@ describe('generic sport statistics', () => {
       'assists',
       'steals',
     ]);
-    expect(getSportDefinition('football').stats.map((stat) => stat.id)).toContain('tackles');
+    expect(getSportDefinition('basketball').stats.map((stat) => stat.id)).toContain('fouls');
   });
 
   it('preserves volleyball compound attempt actions and derived values', () => {

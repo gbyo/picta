@@ -1,11 +1,12 @@
 /**
  * The controller's whole view of the outside world.
  *
- * React components and application actions never import Tauri directly. They
- * talk to a Platform, which is the real Tauri bridge in the desktop app, a
- * scripted fake in tests, and a self-contained demo in a plain browser. This
- * keeps the native surface auditable in one place (see tauri.ts) and lets the
- * operator workflows be tested end to end without a window system.
+ * React components and application actions never import a native host
+ * directly. They talk to a Platform: the Wails host in the desktop app (see
+ * wails.ts and `@app/hosts/wails.ts`), a scripted fake in tests, and a
+ * self-contained demo in a plain browser. This keeps the native surface
+ * auditable in one place and lets the operator workflows be tested end to end
+ * without a window system.
  */
 
 import type { CueOutcome, CueQueueState } from '@core/cues.js';
@@ -16,7 +17,7 @@ import type {
   MediaSet,
   ShowDocument,
   Team,
-  VolleyballScoreState,
+  ScoreState,
 } from '@core/domain.js';
 import type { DisplayInfo } from '@core/monitors.js';
 import type { PathStyle } from '@core/paths.js';
@@ -56,24 +57,30 @@ export interface OutputPort {
     set: MediaSet,
     settings: OutputSettings,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): Promise<boolean>;
   stop(reason?: OutputStopReason, notify?: boolean): void;
   abandon(): void;
   applyScreen(
     screen: NonNullable<OutputSettings['screen']>,
     board?: BoardData,
-    score?: VolleyballScoreState,
+    score?: ScoreState,
   ): void;
   setBoard(data: BoardData): void;
-  setScore(data: VolleyballScoreState): void;
+  setScore(data: ScoreState): void;
   setTheme(theme: ThemeMessage): void;
   next(): void;
   previous(): void;
   jumpTo(itemId: string): void;
   playCue(cue: Cue, context: CueContext): Promise<CueOutcome>;
-  playCues(cues: readonly Cue[], context: CueContext): Promise<CueOutcome[]>;
+  playCues(
+    cues: readonly Cue[],
+    context: CueContext,
+    options?: { hold?: boolean },
+  ): Promise<CueOutcome[]>;
   cancelCue(): void;
+  /** Lineup auto-advance: with hold on, each cue stays up until Next. */
+  setCueHold(hold: boolean): void;
   nextCue(): void;
   previousCue(): void;
 }
@@ -90,11 +97,17 @@ export interface WindowGeometry {
 export type Unlisten = () => void;
 
 export interface Platform {
-  /** True inside the Tauri desktop shell. */
+  /** True inside a native desktop host. */
   readonly native: boolean;
   pathStyle(): Promise<PathStyle>;
-  /** Asset-protocol URL for a local file the controller may render. */
+  /**
+   * URL for a local media file the controller may render, or '' while the
+   * host has not granted it yet. Use `useAssetUrl` in components so they
+   * re-render once it exists.
+   */
   assetUrl(path: string): string;
+  /** Called whenever newly granted media URLs become available. */
+  subscribeAssetUrls(listener: () => void): Unlisten;
 
   createOutput(handlers: OutputHandlers): OutputPort;
 
@@ -161,6 +174,11 @@ export interface Platform {
     onPresentationKey(handler: (key: string) => void): Promise<Unlisten>;
     /** OS file drags over the controller window. */
     onFileDrag(handler: (event: FileDragEvent) => void): Promise<Unlisten>;
+    /**
+     * The host closed the output because it left its display (unplugged,
+     * moved by the window system). Output must be treated as stopped.
+     */
+    onPresentationLost(handler: () => void): Promise<Unlisten>;
     /** The operator asked to close the controller window. */
     onCloseRequested(handler: () => Promise<void>): Promise<Unlisten>;
   };

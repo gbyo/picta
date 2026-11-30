@@ -12,7 +12,7 @@
  */
 
 import type { Cue, EventState, Player, PlayerCardCue, Team, VideoCue } from './domain.js';
-import { boardStatDefinitions, sportDefinition } from './sports.js';
+import { boardStatDefinitions, teamSportDefinition } from './sports.js';
 import { emptyRawStats } from './sports.js';
 
 export type PlayerCueMode = 'preferred' | 'card' | 'video';
@@ -54,7 +54,7 @@ export function playerCardCue(
   event: EventState,
   target: CueTarget = 'program',
 ): PlayerCardCue {
-  const definition = sportDefinition(team.sport, team.customSport);
+  const definition = teamSportDefinition(team);
   const stats = event.stats[player.id] ?? emptyRawStats(definition);
   return {
     type: 'player-card',

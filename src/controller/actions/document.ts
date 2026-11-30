@@ -7,14 +7,15 @@
  * read, parsed and validated.
  */
 
+import { teamReadOnlyReason } from '@core/team-file.js';
+import { emptyGameLog } from '@core/game-log.js';
 import type { MediaSet, ShowDocument, Team } from '@core/domain.js';
 import { defaultMediaSet } from '@core/media.js';
 import { basename, dirname } from '@core/paths.js';
-import { createScoreHistory, defaultVolleyballScore } from '@core/score.js';
+import { createScoreHistory, defaultScore } from '@core/score.js';
 import { defaultShowDocument } from '@core/show-file.js';
 import { emptyStatLog } from '@core/stat-log.js';
-import { createTeam, makeGroup } from '@core/teams.js';
-import { makeCustomSport } from '@core/sports.js';
+import { createTeam } from '@core/teams.js';
 import {
   inlineMediaSession,
   OperationGeneration,
@@ -26,9 +27,18 @@ import {
 } from '@app/document-lifecycle.js';
 import { hasUnsavedWork, type RecoverySnapshot } from '@app/recovery.js';
 import { runSaveTransaction } from '@app/save-transaction.js';
+import { teamMediaRefs } from '@core/teams.js';
 import { rt } from '../runtime.js';
 import { ask, type NewTeamDetails } from '../state/dialogs.js';
-import { anyDirty, defaultLiveGroup, dirtyNames, mediaSetOf, teamOf } from '../state/derive.js';
+import {
+  anyDirty,
+  defaultLiveGroup,
+  dirtyNames,
+  mediaSetOf,
+  opponentScoreSide,
+  scoreOf,
+  teamOf,
+} from '../state/derive.js';
 import { getState, setState, type DocumentState } from '../state/store.js';
 import { invalidatePreflight, stopOutput } from './output.js';
 import { notify } from './notify.js';
@@ -49,8 +59,9 @@ function adopt(doc: DocumentState): void {
   const team = teamOf(data);
   setState({
     doc,
-    scoreHistory: createScoreHistory(data.event.score ?? defaultVolleyballScore(team)),
+    scoreHistory: createScoreHistory(scoreOf(data)),
     statLog: emptyStatLog(),
+    gameLog: emptyGameLog(),
     armedScreenId: data.defaultScreenId,
     manual: null,
     selectedMediaIds: [],
@@ -65,11 +76,7 @@ function adopt(doc: DocumentState): void {
   // media. Opening a show grants this too; recovery and New must as well.
   const paths = [
     ...(data.media.data?.items ?? []).filter((item) => !item.missing).map((item) => item.path),
-    ...(team?.players ?? []).flatMap((player) =>
-      [player.media.photo, player.media.introVideo]
-        .filter((ref) => ref !== undefined && !ref.missing)
-        .map((ref) => ref!.path),
-    ),
+    ...(team ? teamMediaRefs(team) : []).filter((ref) => !ref.missing).map((ref) => ref.path),
   ];
   if (paths.length > 0)
     void rt()
@@ -315,9 +322,10 @@ export async function openShow(path?: string): Promise<void> {
   notify.info(`Opened ${basename(result.filePath, style)}`);
   if (result.migratedFromV1)
     notify.warning('This show was made by an older Picta. It will be upgraded when you save it.');
+  warnIfReadOnly(result.data.team?.data);
   if (result.missingResources.length > 0)
     notify.warning(
-      `Could not load ${result.missingResources.map((item) => basename(item.path, style)).join(' and ')}. Re-open it from ${result.missingResources.some((item) => item.kind === 'team') ? 'Roster' : 'Media'}.`,
+      `Could not load ${result.missingResources.map((item) => basename(item.path, style)).join(' and ')}. Re-open it from ${result.missingResources.some((item) => item.kind === 'team') ? 'the Team tab' : 'the Media tab'}.`,
     );
   else if (result.missingCount > 0)
     notify.warning(
@@ -390,17 +398,13 @@ export function embedMediaSet(): void {
 // Teams
 // ---------------------------------------------------------------------------
 
+function warnIfReadOnly(team: Team | undefined): void {
+  const reason = team ? teamReadOnlyReason(team) : null;
+  if (reason) notify.warning(reason);
+}
+
 export function teamFromDetails(details: NewTeamDetails): Team {
-  const custom =
-    details.sport === 'custom' ? makeCustomSport(details.customName ?? 'Custom', []) : undefined;
-  const team = createTeam(details.name, details.sport, details.primary, details.secondary, custom);
-  // A custom sport has no presets; give it the two groups every live board needs.
-  if (team.groups.length === 0)
-    return {
-      ...team,
-      groups: [makeGroup('Starters', [], 'starters'), makeGroup('Playing Now', [], 'on-court')],
-    };
-  return team;
+  return createTeam(details.name, details.sport, details.primary, details.secondary);
 }
 
 export async function createNewTeam(): Promise<void> {
@@ -413,7 +417,16 @@ export async function createNewTeam(): Promise<void> {
     const data: ShowDocument = {
       ...s.doc.show.data,
       team: { kind: 'inline', data: team },
-      event: { stats: {}, liveGroups: {}, score: defaultVolleyballScore(team) },
+      event: {
+        stats: {},
+        liveGroups: {},
+        score: defaultScore(
+          team.sport,
+          team,
+          s.doc.show.data.teamSide,
+          opponentScoreSide(s.doc.show.data),
+        ),
+      },
     };
     return {
       doc: {
@@ -424,6 +437,7 @@ export async function createNewTeam(): Promise<void> {
       },
       scoreHistory: createScoreHistory(data.event.score!),
       statLog: emptyStatLog(),
+      gameLog: emptyGameLog(),
       selectedPlayerId: null,
       selectedGroupId: team.groups[0]?.id ?? null,
       statsGroupId: defaultLiveGroup(team)?.id ?? null,
@@ -452,11 +466,13 @@ export async function openTeam(path?: string): Promise<void> {
         doc: { ...next, show: { ...next.show, dirty: true } },
         scoreHistory: createScoreHistory(next.show.data.event.score!),
         statLog: emptyStatLog(),
+        gameLog: emptyGameLog(),
         selectedPlayerId: null,
         selectedGroupId: result.data.groups[0]?.id ?? null,
         statsGroupId: null,
         manual: null,
       });
+      warnIfReadOnly(result.data);
     },
   );
   if (outcome.status === 'failed' && !outcome.value.ok) {

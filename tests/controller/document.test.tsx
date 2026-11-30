@@ -15,13 +15,15 @@ afterEach(() => {
 describe('document dirty state', () => {
   it('starts clean and marks the show and title unsaved after an edit', async () => {
     app = await startApp();
-    expect(screen.getByText('All changes saved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show: Untitled Show' })).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'q' });
     expect(getState().doc.show.dirty).toBe(true);
     await waitFor(() =>
       expect(app!.platform.mocks.setTitle).toHaveBeenLastCalledWith('• Untitled Show — Picta'),
     );
-    expect(screen.getByText(/Unsaved · Untitled\.picta/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Show: Untitled Show (unsaved changes)' }),
+    ).toBeInTheDocument();
   });
 
   it('switching Screens and moving through media never dirties the show', async () => {

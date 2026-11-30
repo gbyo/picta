@@ -28,6 +28,14 @@ body {
   cursor: none;
   user-select: none;
 }
+/*
+ * Until the host confirms the window is on the chosen display, the output is
+ * solid black whatever has loaded. Visibility, not display, so panels keep
+ * their size and media keeps loading underneath.
+ */
+html.concealed #output {
+  visibility: hidden;
+}
 
 .layout-root {
   position: absolute;
@@ -238,6 +246,11 @@ body {
   font-weight: 900;
   line-height: 0.9;
   letter-spacing: -0.035em;
+  /* Wrap between words; fitPlayerCard shrinks a name that still overflows. */
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+.player-name.break-anywhere {
   overflow-wrap: anywhere;
 }
 .player-position {

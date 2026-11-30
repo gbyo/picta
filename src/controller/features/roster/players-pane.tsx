@@ -21,7 +21,6 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Hint } from '@/components/picta/hint';
 import { SortableArea, useSortableItem } from '@/components/picta/sortable';
 import { cn } from '@/lib/utils';
-import { rt } from '@/runtime';
 import { usePicta } from '@/state/store';
 import { useDefinition, useTeam } from '@/hooks';
 import {
@@ -39,6 +38,7 @@ import {
   toggleFeaturedStat,
 } from '@/actions/team';
 import { presentSinglePlayer } from '@/actions/cues';
+import { AssetImage } from '@/components/picta/asset';
 
 const ROSTER_COLUMNS = '22px 56px minmax(120px, 1fr) 88px 44px 40px minmax(90px, 150px)';
 
@@ -95,12 +95,7 @@ function Avatar({ player, className }: { player: Player; className?: string }) {
       )}
     >
       {photo && !photo.missing ? (
-        <img
-          src={rt().platform.assetUrl(photo.path)}
-          alt=""
-          className="size-full object-cover"
-          draggable={false}
-        />
+        <AssetImage path={photo.path} className="size-full object-cover" draggable={false} />
       ) : photo?.missing ? (
         <ImageOff className="size-1/2 text-danger" aria-label="Photo missing" />
       ) : (
@@ -410,7 +405,7 @@ function PlayerInspector({
           onClick={() => removePlayer(player.id)}
         >
           <Trash2 />
-          Remove from Roster
+          Remove from Team
         </Button>
       </section>
     </div>

@@ -1,6 +1,15 @@
 /** Pure, operator-driven volleyball score state and undo history. */
 
-import type { MatchFormat, ScoreSide, Team, VolleyballScoreState } from './domain.js';
+import type {
+  MatchFormat,
+  ScoreSide,
+  ScoreState,
+  ScoreTeamState,
+  Team,
+  VolleyballScoreState,
+} from './domain.js';
+import { defaultBasketballScore, describeBasketballChange } from './basketball.js';
+import type { SportId } from './sports.js';
 
 export type ScoreAction =
   /** One rally won: the winner scores and, under rally scoring, serves next. */
@@ -16,12 +25,17 @@ export type ScoreAction =
   | { type: 'match-format'; value: MatchFormat }
   | { type: 'reset' };
 
+/**
+ * Score undo history. Volleyball actions go through it; a basketball score is
+ * only held here, because basketball changes go through the game log
+ * (game-log.ts) so a player's basket and the team score undo together.
+ */
 export interface ScoreHistory {
-  present: VolleyballScoreState;
-  past: VolleyballScoreState[];
+  present: ScoreState;
+  past: ScoreState[];
 }
 
-function cloneScore(score: VolleyballScoreState): VolleyballScoreState {
+function cloneScore<T extends ScoreState>(score: T): T {
   return { ...score, home: { ...score.home }, away: { ...score.away } };
 }
 
@@ -45,6 +59,31 @@ export function defaultVolleyballScore(
     serving: null,
     matchFormat: 'best-of-5',
   };
+}
+
+/** The starting score for a sport, with the loaded team on one side. */
+export function defaultScore(
+  sport: SportId,
+  team?: Pick<Team, 'name' | 'colors'>,
+  loadedTeamSide: ScoreSide = 'home',
+  opponent?: ScoreTeamState,
+): ScoreState {
+  const volleyball = defaultVolleyballScore(team, loadedTeamSide);
+  if (opponent) volleyball[loadedTeamSide === 'home' ? 'away' : 'home'] = { ...opponent };
+  if (sport === 'volleyball') return volleyball;
+  return defaultBasketballScore(volleyball.home, volleyball.away);
+}
+
+/**
+ * The score for a team's sport. A score kept for the other sport starts over
+ * with the same names and colours; nothing else carries meaningfully across.
+ */
+export function scoreForSport(score: ScoreState, sport: SportId): ScoreState {
+  if (score.sport === sport) return score;
+  const sides = { home: { ...score.home }, away: { ...score.away } };
+  return sport === 'basketball'
+    ? defaultBasketballScore(sides.home, sides.away)
+    : { ...defaultVolleyballScore(), ...sides };
 }
 
 export function higherScoringSide(score: VolleyballScoreState): ScoreSide | null {
@@ -161,11 +200,12 @@ export function reduceScore(
 
 export const scoreReducer = reduceScore;
 
-export function createScoreHistory(score: VolleyballScoreState): ScoreHistory {
+export function createScoreHistory(score: ScoreState): ScoreHistory {
   return { present: cloneScore(score), past: [] };
 }
 
 export function applyScoreAction(history: ScoreHistory, action: ScoreAction): ScoreHistory {
+  if (history.present.sport !== 'volleyball') return history;
   const next = reduceScore(history.present, action);
   if (next === history.present) return history;
   return { present: next, past: [...history.past.slice(-49), cloneScore(history.present)] };
@@ -299,5 +339,11 @@ export function describeScoreChange(
 /** The description of what Undo would reverse, or null when there is nothing. */
 export function undoDescription(history: ScoreHistory): string | null {
   const previous = history.past.at(-1);
-  return previous ? describeScoreChange(previous, history.present) : null;
+  const present = history.present;
+  if (!previous) return null;
+  if (previous.sport === 'volleyball' && present.sport === 'volleyball')
+    return describeScoreChange(previous, present);
+  if (previous.sport === 'basketball' && present.sport === 'basketball')
+    return describeBasketballChange(previous, present);
+  return 'Score change';
 }

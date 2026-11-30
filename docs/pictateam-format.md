@@ -7,11 +7,13 @@ presentation preferences, not tonight's event counters or substitutions.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "id": "team-wildcats",
   "name": "Ninety Six Wildcats",
+  "shortName": "WILD",
   "sport": "volleyball",
   "colors": { "primary": "#004b32", "secondary": "#ffffff" },
+  "logo": "Art/logo.png",
   "players": [
     {
       "id": "player-7",
@@ -32,15 +34,20 @@ presentation preferences, not tonight's event counters or substitutions.
       "playerIds": ["player-7"],
       "maxPlayers": 6
     }
-  ]
+  ],
+  "introOrder": ["player-7"],
+  "opener": "Art/intro-open.mp4",
+  "closer": "Art/intro-close.png"
 }
 ```
 
 Required top-level fields are `version`, `id`, `name`, `sport`, `colors`,
-`players` and `groups`. Supported built-in sports are `volleyball`,
-`basketball`, `soccer`, `football`, `baseball` and `softball`. A `custom` team
-also carries a `customSport` object with simple `positions` and `stats`
-definitions (`id`, `label`, `shortLabel`).
+`players` and `groups`. `sport` is `volleyball` or `basketball`.
+
+Optional fields: `shortName` (at most 12 characters, for tight score panels),
+`logo` (an image), `introOrder` (player IDs in the order the starting lineup
+is introduced; each player at most once), and `opener` and `closer` (an image
+or video played before the first and after the last player of the intro).
 
 Player IDs and group IDs are persistent opaque strings. Group order and
 `playerIds` order are meaningful. Group references must point to existing
@@ -62,10 +69,23 @@ team for a new event therefore starts with a clean event state.
 ## Paths and validation
 
 Media paths are stored relative to the `.pictateam` file whenever practical and
-use forward slashes. The Rust boundary accepts only the documented file
+use forward slashes. The native boundary accepts only the documented file
 extensions; a path in JSON is not an arbitrary filesystem grant. Invalid JSON,
 unknown sports, duplicate IDs, missing group references, invalid colors and
 unsupported media extensions are rejected with a controller-side message.
 
-Version 1 is the current format. Newer versions are rejected clearly rather
+Version 2 is the current format. Newer versions are rejected clearly rather
 than guessed at.
+
+## Version 1
+
+Version 1 files still open. A v1 `volleyball` or `basketball` team is upgraded
+in memory: its `starting-lineup` or `starters` group order becomes the intro
+order. Saving writes version 2.
+
+Version 1 also allowed `soccer`, `football`, `baseball`, `softball` and
+`custom` (with a `customSport` block). Picta no longer supports those sports.
+Such a team opens read-only with a message saying why: its players and groups
+are shown, it has no statistics, edits are refused, and if it is written at
+all (for example inside a show) it is written back in its original version 1
+shape, `customSport` included, so it is never silently converted.

@@ -13,6 +13,7 @@ import type {
   Player,
   PlayerGroup,
   RawPlayerStats,
+  Team,
 } from './domain.js';
 
 export interface PositionDefinition {
@@ -35,18 +36,6 @@ export interface GroupPreset {
   maxPlayers?: number;
 }
 
-export interface CustomStatDefinition extends StatDefinition {}
-
-export interface CustomSportDefinition {
-  id: 'custom';
-  name: string;
-  positions: PositionDefinition[];
-  stats: CustomStatDefinition[];
-  defaultGroups: GroupPreset[];
-  defaultFeaturedStats: string[];
-  defaultBoardStats: string[];
-}
-
 export interface SportDefinition {
   id: string;
   name: string;
@@ -59,17 +48,13 @@ export interface SportDefinition {
   compoundActions?: Record<string, string[]>;
 }
 
-export const BUILT_IN_SPORT_IDS = [
-  'volleyball',
-  'basketball',
-  'soccer',
-  'football',
-  'baseball',
-  'softball',
-  'custom',
-] as const;
+export const SPORT_IDS = ['volleyball', 'basketball'] as const;
 
-export type BuiltInSportId = (typeof BUILT_IN_SPORT_IDS)[number];
+export type SportId = (typeof SPORT_IDS)[number];
+
+export function isSportId(value: unknown): value is SportId {
+  return typeof value === 'string' && (SPORT_IDS as readonly string[]).includes(value);
+}
 
 const stat = (id: string, label: string, shortLabel: string, priority: number): StatDefinition => ({
   id,
@@ -148,148 +133,51 @@ const BASKETBALL: SportDefinition = {
   defaultBoardStats: ['points', 'rebounds', 'assists', 'steals'],
 };
 
-const SOCCER: SportDefinition = {
-  id: 'soccer',
-  name: 'Soccer',
-  positions: [
-    position('goalkeeper', 'Goalkeeper', 'GK'),
-    position('defender', 'Defender', 'DEF'),
-    position('midfielder', 'Midfielder', 'MID'),
-    position('forward', 'Forward', 'FWD'),
-  ],
-  stats: [
-    stat('goals', 'Goals', 'G', 100),
-    stat('assists', 'Assists', 'A', 85),
-    stat('shots', 'Shots', 'SH', 70),
-    stat('saves', 'Saves', 'SV', 65),
-  ],
-  defaultGroups: [group('starting-xi', 'Starting XI', 11), group('on-field', 'On Field', 11)],
-  defaultFeaturedStats: ['goals', 'assists', 'shots'],
-  defaultBoardStats: ['goals', 'assists', 'shots', 'saves'],
-};
-
-const FOOTBALL: SportDefinition = {
-  id: 'football',
-  name: 'Football',
-  positions: [
-    position('quarterback', 'Quarterback', 'QB'),
-    position('running-back', 'Running Back', 'RB'),
-    position('wide-receiver', 'Wide Receiver', 'WR'),
-    position('tight-end', 'Tight End', 'TE'),
-    position('linebacker', 'Linebacker', 'LB'),
-    position('defensive-back', 'Defensive Back', 'DB'),
-    position('kicker', 'Kicker', 'K'),
-  ],
-  stats: [
-    stat('touchdowns', 'Touchdowns', 'TD', 100),
-    stat('yards', 'Yards', 'YDS', 90),
-    stat('receptions', 'Receptions', 'REC', 75),
-    stat('tackles', 'Tackles', 'TKL', 80),
-  ],
-  defaultGroups: [
-    group('starting-offense', 'Starting Offense'),
-    group('starting-defense', 'Starting Defense'),
-    group('special-teams', 'Special Teams'),
-  ],
-  defaultFeaturedStats: ['touchdowns', 'yards'],
-  defaultBoardStats: ['touchdowns', 'yards', 'receptions', 'tackles'],
-};
-
-const BASEBALL: SportDefinition = {
-  id: 'baseball',
-  name: 'Baseball',
-  positions: [
-    position('pitcher', 'Pitcher', 'P'),
-    position('catcher', 'Catcher', 'C'),
-    position('infielder', 'Infielder', 'IF'),
-    position('outfielder', 'Outfielder', 'OF'),
-  ],
-  stats: [
-    stat('hits', 'Hits', 'H', 100),
-    stat('runs', 'Runs', 'R', 85),
-    stat('rbis', 'RBIs', 'RBI', 80),
-    stat('homeRuns', 'Home Runs', 'HR', 90),
-    stat('strikeouts', 'Strikeouts', 'K', 60),
-  ],
-  defaultGroups: [
-    group('starting-lineup', 'Starting Lineup', 9),
-    group('batting-order', 'Batting Order', 9),
-    group('defense', 'Defense', 9),
-  ],
-  defaultFeaturedStats: ['hits', 'runs', 'rbis'],
-  defaultBoardStats: ['hits', 'runs', 'rbis', 'homeRuns'],
-};
-
-const SOFTBALL: SportDefinition = {
-  ...BASEBALL,
-  id: 'softball',
-  name: 'Softball',
-};
-
-const BUILT_INS: Record<Exclude<BuiltInSportId, 'custom'>, SportDefinition> = {
+const BUILT_INS: Record<SportId, SportDefinition> = {
   volleyball: VOLLEYBALL,
   basketball: BASKETBALL,
-  soccer: SOCCER,
-  football: FOOTBALL,
-  baseball: BASEBALL,
-  softball: SOFTBALL,
 };
 
-export function sportDefinition(id: string, custom?: CustomSportDefinition): SportDefinition {
-  if (id === 'custom' && custom) return custom;
-  return (
-    BUILT_INS[id as Exclude<BuiltInSportId, 'custom'>] ?? {
-      id: 'custom',
-      name: 'Custom',
-      positions: [],
-      stats: [],
-      defaultGroups: [],
-      defaultFeaturedStats: [],
-      defaultBoardStats: [],
-    }
-  );
-}
-
-export const getSportDefinition = sportDefinition;
-
-export function allBuiltInSports(): SportDefinition[] {
-  return Object.values(BUILT_INS).map((definition) => ({
+function copyDefinition(definition: SportDefinition): SportDefinition {
+  return {
     ...definition,
     positions: definition.positions.map((item) => ({ ...item })),
     stats: definition.stats.map((item) => ({ ...item })),
     defaultGroups: definition.defaultGroups.map((item) => ({ ...item })),
     defaultFeaturedStats: definition.defaultFeaturedStats.slice(),
     defaultBoardStats: definition.defaultBoardStats.slice(),
-  }));
+  };
 }
 
-export function makeCustomSport(
-  name: string,
-  stats: readonly Pick<CustomStatDefinition, 'id' | 'label' | 'shortLabel'>[],
-  positions: readonly PositionDefinition[] = [],
-): CustomSportDefinition {
-  const unique = new Set<string>();
-  const cleanStats = stats
-    .map((item, index) => ({
-      id: item.id.trim(),
-      label: item.label.trim(),
-      shortLabel: item.shortLabel.trim(),
-      priority: Math.max(1, stats.length - index),
-    }))
-    .filter((item) => {
-      if (!item.id || !item.label || !item.shortLabel || unique.has(item.id)) return false;
-      unique.add(item.id);
-      return true;
-    });
+export function sportDefinition(id: SportId): SportDefinition {
+  return BUILT_INS[id];
+}
+
+export const getSportDefinition = sportDefinition;
+
+/**
+ * A team from an older Picta whose sport is no longer supported. It has no
+ * statistics or positions; the team opens read-only so it is never rewritten.
+ */
+export function unsupportedSportDefinition(sport: string): SportDefinition {
   return {
-    id: 'custom',
-    name: name.trim() || 'Custom',
-    positions: positions.map((item) => ({ ...item })),
-    stats: cleanStats,
+    id: sport,
+    name: `${sport.charAt(0).toUpperCase()}${sport.slice(1)} (not supported)`,
+    positions: [],
+    stats: [],
     defaultGroups: [],
-    defaultFeaturedStats: cleanStats.slice(0, 3).map((item) => item.id),
-    defaultBoardStats: cleanStats.slice(0, 4).map((item) => item.id),
+    defaultFeaturedStats: [],
+    defaultBoardStats: [],
   };
+}
+
+/** The definition a team's players and statistics use. */
+export function teamSportDefinition(team: Pick<Team, 'sport' | 'legacy'>): SportDefinition {
+  return team.legacy ? unsupportedSportDefinition(team.legacy.sport) : sportDefinition(team.sport);
+}
+
+export function allSports(): SportDefinition[] {
+  return SPORT_IDS.map((id) => copyDefinition(BUILT_INS[id]));
 }
 
 export function defaultGroupsForSport(definition: SportDefinition): PlayerGroup[] {

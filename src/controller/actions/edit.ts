@@ -6,11 +6,20 @@
  * be written: editing a linked `.pictaset` dirties that file, not the show.
  */
 
-import type { EventState, MediaSet, Screen, ShowDocument, Team } from '@core/domain.js';
-import { defaultVolleyballScore } from '@core/score.js';
+import type {
+  EventState,
+  MediaSet,
+  QuickOpponent,
+  Screen,
+  ShowDocument,
+  Team,
+} from '@core/domain.js';
+import { defaultScore, scoreForSport } from '@core/score.js';
+import { teamReadOnlyReason } from '@core/team-file.js';
 import { pruneStatLog } from '@core/stat-log.js';
 import { getState, setState } from '../state/store.js';
 import { mediaSetOf } from '../state/derive.js';
+import { notify } from './notify.js';
 
 type Touch = 'show' | 'media' | 'team';
 
@@ -55,6 +64,15 @@ export function updateShow(
   commitShowData(after, touched);
 }
 
+/** Replace the Quick Opponent. It is part of the show file. */
+export function updateOpponent(opponent: QuickOpponent): void {
+  updateShow(
+    (data) =>
+      data.opponent.kind === 'quick' ? { ...data, opponent: { kind: 'quick', opponent } } : data,
+    ['show'],
+  );
+}
+
 export function setMediaSet(set: MediaSet): void {
   updateShow((data) => ({ ...data, media: { ...data.media, data: set } }), ['media']);
 }
@@ -66,7 +84,10 @@ export function currentMediaSet(): MediaSet {
 
 /** Keep event state and Screens consistent with an edited team. */
 export function reconcileForTeam(data: ShowDocument, team: Team): ShowDocument {
-  const playerIds = new Set(team.players.map((player) => player.id));
+  const opponent = data.opponent.kind === 'team' ? data.opponent.resource.data : undefined;
+  const playerIds = new Set(
+    [...team.players, ...(opponent?.players ?? [])].map((player) => player.id),
+  );
   const groups = new Map(team.groups.map((group) => [group.id, group]));
   const stats = Object.fromEntries(
     Object.entries(data.event.stats).filter(([playerId]) => playerIds.has(playerId)),
@@ -82,7 +103,11 @@ export function reconcileForTeam(data: ShowDocument, team: Team): ShowDocument {
   const event: EventState = {
     stats,
     liveGroups,
-    score: data.event.score ?? defaultVolleyballScore(team),
+    score: data.event.score
+      ? team.legacy
+        ? data.event.score
+        : scoreForSport(data.event.score, team.sport)
+      : defaultScore(team.sport, team, data.teamSide),
   };
   let screensChanged = false;
   const screens: Screen[] = data.screens.map((screen) => {
@@ -106,6 +131,12 @@ export function reconcileForTeam(data: ShowDocument, team: Team): ShowDocument {
 }
 
 export function setTeam(team: Team): void {
+  const current = getState().doc.show.data.team?.data;
+  const readOnly = current ? teamReadOnlyReason(current) : null;
+  if (readOnly) {
+    notify.warning(readOnly);
+    return;
+  }
   updateShow(
     (data) => {
       const resource = data.team;

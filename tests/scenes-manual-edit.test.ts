@@ -38,7 +38,8 @@ import { presentPlayer, type PresentationOutcome } from '../src/core/player-pres
 import type { Cue, LayoutNode, Team } from '../src/core/domain.js';
 
 const team: Team = {
-  version: 1,
+  version: 2,
+  introOrder: [],
   id: 'team',
   name: 'Team',
   sport: 'basketball',

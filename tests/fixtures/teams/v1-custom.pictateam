@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "team-ultimate",
+  "name": "Discs",
+  "sport": "custom",
+  "colors": { "primary": "#222222", "secondary": "#eeeeee" },
+  "players": [],
+  "groups": [],
+  "customSport": {
+    "name": "Ultimate",
+    "stats": [{ "id": "goals", "label": "Goals", "shortLabel": "G" }]
+  }
+}

@@ -10,6 +10,7 @@ import {
   EVENT_SCREEN,
   EVENT_SCREEN_READY,
 } from '../src/app/events.js';
+import type { EventBus } from '../src/app/native.js';
 import { OutputController, SCREEN_READY_TIMEOUT_MS } from '../src/app/output-controller.js';
 
 const mocks = vi.hoisted(() => ({
@@ -22,8 +23,13 @@ const mocks = vi.hoisted(() => ({
     return () => mocks.listeners.delete(name);
   }),
 }));
-vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (path: string) => `asset://${path}` }));
-vi.mock('@tauri-apps/api/event', () => ({ emitTo: mocks.emitTo, listen: mocks.listen }));
+/** The renderer channel, recorded the way the old targeted emits were. */
+const bus: EventBus = {
+  emit: (name, payload) => mocks.emitTo('presentation', name, payload),
+  listen: async <T>(name: string, handler: (payload: T) => void) =>
+    mocks.listen(name, (event) => handler(event.payload as T)),
+};
+const mediaUrl = (path: string) => `asset://${path}`;
 
 function send(name: string, payload: unknown): void {
   mocks.listeners.get(name)?.({ payload: payload as never });
@@ -49,12 +55,16 @@ beforeEach(() => {
 
 describe('v3 output Screen startup', () => {
   it('fails closed when panels never acknowledge mounting', async () => {
-    const controller = new OutputController({
-      onPosition: () => undefined,
-      onStopped: () => undefined,
-      onCueState: () => undefined,
-      onWarning: () => undefined,
-    });
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
     await controller.init();
     const pending = controller.begin(defaultMediaSet('Empty'), {
       intervalSeconds: 10,
@@ -72,12 +82,16 @@ describe('v3 output Screen startup', () => {
   });
 
   it('preserves media across Score/Stats switches and resumes after Full Score', async () => {
-    const controller = new OutputController({
-      onPosition: () => undefined,
-      onStopped: () => undefined,
-      onCueState: () => undefined,
-      onWarning: () => undefined,
-    });
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
     await controller.init();
     const set = defaultMediaSet('Media');
     set.items = [{ id: 'one', type: 'image', path: '/one.png' }];
@@ -121,13 +135,70 @@ describe('v3 output Screen startup', () => {
       src: first['src'],
     });
   });
-  it('waits for correlated panel mount before completing a score-only start', async () => {
-    const controller = new OutputController({
-      onPosition: () => undefined,
-      onStopped: () => undefined,
-      onCueState: () => undefined,
-      onWarning: () => undefined,
+  it('keeps the rotation going into Score + Ads and carries the item into Full Media', async () => {
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
+    await controller.init();
+    const set = defaultMediaSet('Media');
+    set.items = [
+      { id: 'one', type: 'image', path: '/one.png' },
+      { id: 'two', type: 'image', path: '/two.png' },
+    ];
+    const pending = controller.begin(set, {
+      intervalSeconds: 10,
+      transition: 'none',
+      imageSizing: 'fit',
+      layout: FULL_LAYOUT,
+      screen: screenFromTemplate('half-left-right', 'Media + Score', 'media-score'),
     });
+    send(EVENT_READY, lastPayload(EVENT_READY_REQUEST));
+    await flushPromises();
+    const sessionToken = lastPayload(EVENT_SCREEN)['sessionToken'] as number;
+    send(EVENT_SCREEN_READY, { sessionToken, panelIds: ['panel-left', 'panel-right'] });
+    await flushPromises();
+    const first = lastPayload(EVENT_BACKGROUND);
+    send(EVENT_RESULT, { token: first['token'], ok: true, sessionToken, panelId: 'panel-left' });
+    await expect(pending).resolves.toBe(true);
+    const dispatches = () => mocks.emitTo.mock.calls.filter((call) => call[1] === EVENT_BACKGROUND);
+
+    // Same media panel id, wider panel: nothing is re-sent, the image stays up.
+    controller.applyScreen(
+      screenFromTemplate('65-35-left-right', 'Score + Ads', 'score-ads', [
+        { kind: 'media' },
+        { kind: 'score' },
+      ]),
+    );
+    await flushPromises();
+    expect(dispatches()).toHaveLength(1);
+
+    // A different media panel: the same item is shown there, not the next one.
+    controller.applyScreen(
+      screenFromTemplate('full', 'Full Media', 'full-media', [{ kind: 'media' }]),
+    );
+    await flushPromises();
+    expect(dispatches()).toHaveLength(2);
+    expect(lastPayload(EVENT_BACKGROUND)).toMatchObject({ panelId: 'panel-1', src: first['src'] });
+  });
+
+  it('waits for correlated panel mount before completing a score-only start', async () => {
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
     await controller.init();
     const screen = screenFromTemplate('full', 'Score', 'score', [{ kind: 'score' }]);
     let settled = false;
@@ -157,12 +228,16 @@ describe('v3 output Screen startup', () => {
   });
 
   it('waits for initial media readiness after the Screen is mounted', async () => {
-    const controller = new OutputController({
-      onPosition: () => undefined,
-      onStopped: () => undefined,
-      onCueState: () => undefined,
-      onWarning: () => undefined,
-    });
+    const controller = new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+      },
+      bus,
+      mediaUrl,
+    );
     await controller.init();
     const set = defaultMediaSet('Media');
     set.items = [{ id: 'one', type: 'image', path: '/one.png' }];
@@ -221,13 +296,17 @@ describe('v3 output Screen startup', () => {
   function makeController(
     handlers: Partial<ConstructorParameters<typeof OutputController>[0]> = {},
   ) {
-    return new OutputController({
-      onPosition: () => undefined,
-      onStopped: () => undefined,
-      onCueState: () => undefined,
-      onWarning: () => undefined,
-      ...handlers,
-    });
+    return new OutputController(
+      {
+        onPosition: () => undefined,
+        onStopped: () => undefined,
+        onCueState: () => undefined,
+        onWarning: () => undefined,
+        ...handlers,
+      },
+      bus,
+      mediaUrl,
+    );
   }
 
   it('reports each startup stage in order', async () => {

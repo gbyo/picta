@@ -312,9 +312,11 @@ export {
   parseShow,
   parsePictaV2,
   parsePictaV3,
+  parsePictaV4,
   serializePictaV2,
-  serializePictaV3,
+  serializeShow,
   resolveShowPaths,
   PICTA_V2_FORMAT_VERSION,
   PICTA_V3_FORMAT_VERSION,
+  PICTA_V4_FORMAT_VERSION,
 } from './show-file.js';

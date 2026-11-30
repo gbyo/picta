@@ -34,8 +34,16 @@ describe('taking output live', () => {
 
   it('refuses to start without a display and says why', async () => {
     app = await startApp({ selectTv: false });
-    expect(screen.getByRole('button', { name: 'Go Live' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '1 issue' })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Go Live' }));
+    expect(await screen.findByText("Can't go live yet")).toBeInTheDocument();
     expect(screen.getByText('No display chosen')).toBeInTheDocument();
+    expect(app.platform.mocks.prepare).not.toHaveBeenCalled();
+    expect(getState().output.phase).toBe('off');
+    // Choosing a display from the preflight clears the block.
+    await user.click(screen.getByRole('button', { name: /Display 2/ }));
+    expect(await screen.findByRole('button', { name: 'Ready' })).toBeInTheDocument();
   });
 
   it('closes the hidden window and stays OFF AIR when the Screen never mounts', async () => {
@@ -43,7 +51,7 @@ describe('taking output live', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Go Live' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('The Screen did not finish loading'),
+      expect(screen.getByRole('alert')).toHaveTextContent('The Layout did not finish loading'),
     );
     expect(app.platform.mocks.close).toHaveBeenCalled();
     expect(app.platform.mocks.show).not.toHaveBeenCalled();
@@ -133,6 +141,16 @@ describe('display changes', () => {
     await act(() => refreshDisplays());
     expect(getState().selectedDisplayId).toBe('tv');
     expect(getState().output.phase).toBe('off');
+  });
+
+  it('stops when the host reports the output window left its display', async () => {
+    app = await startApp();
+    await goLiveFromUi();
+    await act(async () => app!.platform.presentationLost());
+    await waitFor(() => expect(getState().output.phase).toBe('off'));
+    expect(app.platform.output.callsTo('abandon')).toHaveLength(1);
+    expect(app.platform.mocks.close).toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('The output left its display');
   });
 
   it('handles the output reporting a lost display', async () => {

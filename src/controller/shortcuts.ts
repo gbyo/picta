@@ -13,7 +13,7 @@ import { getState } from './state/store';
 import { scoreInUse } from './state/derive';
 import { nextMedia, previousMedia, selectScreen } from './actions/output';
 import { endCue } from './actions/cues';
-import { rally, undoScoreAction, undoLastStat } from './actions/match';
+import { newGame, rally, undoScoreAction, undoLastStat } from './actions/match';
 import { openPalette, openShortcuts, setMode } from './actions/ui';
 import { newShow, openShow, saveShow } from './actions/document';
 
@@ -35,7 +35,7 @@ export const SHORTCUTS: ShortcutInfo[] = [
   { keys: ['Space'], label: 'Next media (when no button has focus)', group: 'Output' },
   { keys: ['←'], label: 'Previous media', group: 'Output' },
   { keys: ['Esc'], label: 'End the cue on air (never stops output)', group: 'Output' },
-  { keys: ['1', '–', '9'], label: 'Switch to Screen 1–9 (arms it while off air)', group: 'Output' },
+  { keys: ['1', '–', '9'], label: 'Switch to Layout 1–9 (arms it while off air)', group: 'Output' },
   { keys: ['Q'], label: 'Point to the left team (they serve)', group: 'Score' },
   { keys: ['P'], label: 'Point to the right team (they serve)', group: 'Score' },
   { keys: ['Z'], label: 'Undo the last score change', group: 'Score' },
@@ -43,11 +43,12 @@ export const SHORTCUTS: ShortcutInfo[] = [
   { keys: [mod.replace('+', ''), 'K'], label: 'Command palette', group: 'Workspace' },
   {
     keys: [mod.replace('+', ''), '1–4'],
-    label: 'Console, Media, Roster, Screens',
+    label: 'Game, Media, Team, Layouts',
     group: 'Workspace',
   },
   { keys: ['?'], label: 'Keyboard shortcuts', group: 'Workspace' },
   { keys: [mod.replace('+', ''), 'N'], label: 'New show', group: 'Show' },
+  { keys: [mod.replace('+', ''), '⇧', 'N'], label: 'New game (opponent and side)', group: 'Show' },
   { keys: [mod.replace('+', ''), 'O'], label: 'Open show', group: 'Show' },
   { keys: [mod.replace('+', ''), 'S'], label: 'Save show', group: 'Show' },
 ];
@@ -91,7 +92,10 @@ export function handleGlobalKey(event: KeyboardEvent): void {
     }
     // In the desktop app the native menu owns these accelerators.
     if (!state.native) {
-      if (key === 'n') {
+      if (key === 'n' && event.shiftKey) {
+        event.preventDefault();
+        void newGame();
+      } else if (key === 'n') {
         event.preventDefault();
         void newShow();
       } else if (key === 'o') {

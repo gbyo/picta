@@ -40,3 +40,8 @@ export function storedTheme(): 'dark' | 'light' {
     return 'dark';
   }
 }
+
+/** Enter or leave Game correction mode. */
+export function setCorrecting(correcting: boolean): void {
+  setState({ correcting });
+}

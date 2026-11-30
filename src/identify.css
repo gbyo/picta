@@ -28,3 +28,23 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/*
+ * Overlay mode: the window covers a whole display and is transparent, so the
+ * number appears as a panel in the middle without hiding anything else.
+ */
+html.overlay,
+html.overlay body {
+  background: transparent;
+}
+html.overlay .number {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 34vmin;
+  height: 34vmin;
+  font-size: 24vmin;
+  background: #101114;
+  border-width: 0.6vmin;
+  border-radius: 1.2vmin;
+}

@@ -8,6 +8,7 @@
  * not re-render the roster.
  */
 
+import { emptyGameLog, type GameLog } from '@core/game-log.js';
 import { createStore, useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import type { CueQueueState } from '@core/cues.js';
@@ -15,7 +16,7 @@ import type { ShowDocument } from '@core/domain.js';
 import type { ManualGroupSession } from '@core/manual-group.js';
 import type { DisplayHint, DisplayInfo } from '@core/monitors.js';
 import type { PathStyle } from '@core/paths.js';
-import { createScoreHistory, defaultVolleyballScore, type ScoreHistory } from '@core/score.js';
+import { createScoreHistory, defaultScore, type ScoreHistory } from '@core/score.js';
 import { defaultShowDocument } from '@core/show-file.js';
 import { emptyStatLog, type StatLog } from '@core/stat-log.js';
 import type { UpdateStatus } from '@core/update.js';
@@ -97,6 +98,8 @@ export interface PictaState {
   doc: DocumentState;
   scoreHistory: ScoreHistory;
   statLog: StatLog;
+  /** Basketball undo history: score and player statistics together. */
+  gameLog: GameLog;
 
   displays: DisplayInfo[];
   selectedDisplayId: string | null;
@@ -125,6 +128,18 @@ export interface PictaState {
   fileDrag: { paths: string[] } | null;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
+  /** The readiness popover; Go Live opens it when something blocks the start. */
+  readinessOpen: boolean;
+  /** Activity entries the operator has already seen in the activity popover. */
+  activitySeen: number;
+  /** Game correction mode: score and stat presses remove instead of add. */
+  correcting: boolean;
+  /** The starting lineup runner is on air. */
+  lineupRunning: boolean;
+  /** Operator titles of the running lineup's steps, in order. */
+  lineupTitles: string[];
+  /** Lineup steps move on by themselves (cards after their hold, videos when they end). */
+  lineupAutoAdvance: boolean;
   theme: 'dark' | 'light';
 
   activity: ActivityEntry[];
@@ -164,8 +179,9 @@ export function initialState(): PictaState {
     pathStyle: 'posix',
     prefs: { ...emptyPrefs },
     doc,
-    scoreHistory: createScoreHistory(doc.show.data.event.score ?? defaultVolleyballScore()),
+    scoreHistory: createScoreHistory(doc.show.data.event.score ?? defaultScore('volleyball')),
     statLog: emptyStatLog(),
+    gameLog: emptyGameLog(),
     displays: [],
     selectedDisplayId: null,
     controllerDisplayId: null,
@@ -187,6 +203,12 @@ export function initialState(): PictaState {
     fileDrag: null,
     paletteOpen: false,
     shortcutsOpen: false,
+    readinessOpen: false,
+    activitySeen: 0,
+    correcting: false,
+    lineupRunning: false,
+    lineupTitles: [],
+    lineupAutoAdvance: true,
     theme: 'dark',
     activity: [],
     update: null,

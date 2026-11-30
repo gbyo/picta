@@ -1,6 +1,6 @@
 /** Native storage adapter for the machine-local recovery snapshot. */
 
-import * as ipc from './ipc.js';
+import { native } from './native.js';
 import {
   parseRecoverySnapshot,
   serializeRecoverySnapshot,
@@ -9,11 +9,13 @@ import {
 
 export async function readRecoverySnapshot(): Promise<RecoverySnapshot | null> {
   try {
-    const raw = await ipc.loadRecovery();
+    const raw = await native().loadRecovery();
     const snapshot = parseRecoverySnapshot(raw);
     if (snapshot) return snapshot;
     // Corrupt or obsolete recovery is disposable. It must never block startup.
-    await ipc.clearRecovery().catch(() => undefined);
+    await native()
+      .clearRecovery()
+      .catch(() => undefined);
     return null;
   } catch {
     return null;
@@ -21,9 +23,11 @@ export async function readRecoverySnapshot(): Promise<RecoverySnapshot | null> {
 }
 
 export async function writeRecoverySnapshot(snapshot: RecoverySnapshot): Promise<void> {
-  await ipc.saveRecovery(JSON.parse(serializeRecoverySnapshot(snapshot)));
+  await native().saveRecovery(JSON.parse(serializeRecoverySnapshot(snapshot)));
 }
 
 export async function discardRecoverySnapshot(): Promise<void> {
-  await ipc.clearRecovery().catch(() => undefined);
+  await native()
+    .clearRecovery()
+    .catch(() => undefined);
 }

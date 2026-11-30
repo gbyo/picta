@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "team-fc",
+  "name": "Ninety Six FC",
+  "sport": "soccer",
+  "colors": { "primary": "#1d3a8a", "secondary": "#ffffff" },
+  "players": [
+    { "id": "p1", "number": "9", "name": "Dee", "position": "FWD", "media": {} }
+  ],
+  "groups": [
+    { "id": "starting-xi", "name": "Starting XI", "playerIds": ["p1"], "maxPlayers": 11 }
+  ]
+}

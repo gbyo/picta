@@ -75,7 +75,7 @@ function contentFor(kind: PanelContent['kind']): PanelContent {
 }
 
 export function createScreen(template: Template, contents?: PanelContent['kind'][]): string {
-  const name = uniqueName('New Screen');
+  const name = uniqueName('New Layout');
   const id = newId(name);
   const kinds = contents ?? TEMPLATE_DEFAULTS[template];
   const screen = screenFromTemplate(template, name, id, kinds.map(contentFor));
@@ -98,7 +98,7 @@ export function duplicateScreen(screenId: string): void {
 export function renameScreen(screenId: string, name: string): string | null {
   const value = name.trim();
   if (!value) return 'Enter a name.';
-  if (nameTaken(value, screenId)) return 'Another Screen already uses that name.';
+  if (nameTaken(value, screenId)) return 'Another Layout already uses that name.';
   const screen = screens().find((item) => item.id === screenId);
   if (!screen || screen.name === value) return null;
   replace({ ...screen, name: value });
@@ -109,13 +109,13 @@ export async function promptRenameScreen(screenId: string): Promise<void> {
   const screen = screens().find((item) => item.id === screenId);
   if (!screen) return;
   const name = await ask.text({
-    title: 'Rename Screen',
-    label: 'Screen name',
+    title: 'Rename Layout',
+    label: 'Layout name',
     initialValue: screen.name,
     confirmLabel: 'Rename',
     maxLength: 40,
     validate: (value) =>
-      nameTaken(value, screenId) ? 'Another Screen already uses that name.' : null,
+      nameTaken(value, screenId) ? 'Another Layout already uses that name.' : null,
   });
   if (name) renameScreen(screenId, name);
 }
@@ -127,11 +127,11 @@ export function deleteScreen(screenId: string): void {
   const screen = list[index];
   if (!screen) return;
   if (state.output.liveScreenId === screenId) {
-    notify.warning('Switch to another Screen before deleting the one on air.');
+    notify.warning('Switch to another Layout before deleting the one on air.');
     return;
   }
   if (list.length <= 1) {
-    notify.warning('A show needs at least one Screen.');
+    notify.warning('A show needs at least one Layout.');
     return;
   }
   const wasDefault = state.doc.show.data.defaultScreenId === screenId;
@@ -144,7 +144,7 @@ export function deleteScreen(screenId: string): void {
         : s.editingScreenId,
     armedScreenId: s.armedScreenId === screenId ? s.doc.show.data.defaultScreenId : s.armedScreenId,
   }));
-  notify.undoable(`Deleted the Screen ${screen.name}`, {
+  notify.undoable(`Deleted the Layout ${screen.name}`, {
     run: () => {
       if (screens().some((item) => item.id === screenId)) return;
       const restored = screens().slice();

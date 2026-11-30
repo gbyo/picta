@@ -17,6 +17,7 @@ import {
   adoptRememberedDisplay,
   goLive,
   handleOutputStopped,
+  handlePresentationLost,
   identifyDisplays,
   refreshDisplays,
   requestStopOutput,
@@ -36,6 +37,7 @@ import {
   saveTeam,
 } from './actions/document.js';
 import { addMediaPaths } from './actions/media.js';
+import { newGame } from './actions/match.js';
 import { endCue } from './actions/cues.js';
 import { setMode, openPalette } from './actions/ui.js';
 import { notify } from './actions/notify.js';
@@ -141,6 +143,9 @@ export function handleMenu(id: string): void {
       return;
     case 'save-team':
       void saveTeam();
+      return;
+    case 'new-game':
+      void newGame();
       return;
     case 'check-updates':
       void checkForUpdates(true);
@@ -267,6 +272,7 @@ export async function boot(options: BootOptions = {}): Promise<() => void> {
     listen(platform.events.onMenu(handleMenu)),
     listen(platform.events.onPresentationKey(handlePresentationKey)),
     listen(platform.events.onFileDrag(handleFileDrag)),
+    listen(platform.events.onPresentationLost(() => void handlePresentationLost())),
     listen(platform.events.onCloseRequested(requestQuit)),
   ]);
 

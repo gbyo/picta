@@ -7,6 +7,8 @@
  * than replacing it.
  */
 
+import type { NewGameDetails } from '@core/new-game.js';
+import type { SportId } from '@core/sports.js';
 import { createStore, useStore } from 'zustand';
 
 export type Tone = 'default' | 'danger' | 'live';
@@ -46,18 +48,30 @@ export interface RecoveryRequest {
 
 export interface NewTeamDetails {
   name: string;
-  sport: string;
+  sport: SportId;
   primary: string;
   secondary: string;
-  customName?: string;
 }
 
 export interface NewTeamRequest {
   kind: 'new-team';
 }
 
+export interface NewGameRequest {
+  kind: 'new-game';
+  /** Prefilled from the current game. */
+  initial: NewGameDetails;
+  /** Our team's name for the side chooser, or null without a team. */
+  teamName: string | null;
+}
+
 export type DialogRequest =
-  ConfirmRequest | SaveChangesRequest | TextRequest | RecoveryRequest | NewTeamRequest;
+  | ConfirmRequest
+  | SaveChangesRequest
+  | TextRequest
+  | RecoveryRequest
+  | NewTeamRequest
+  | NewGameRequest;
 
 type ResultFor<R extends DialogRequest> = R extends ConfirmRequest
   ? boolean
@@ -69,7 +83,9 @@ type ResultFor<R extends DialogRequest> = R extends ConfirmRequest
         ? 'recover' | 'discard'
         : R extends NewTeamRequest
           ? NewTeamDetails | null
-          : never;
+          : R extends NewGameRequest
+            ? NewGameDetails | null
+            : never;
 
 export interface Pending {
   id: number;
@@ -94,6 +110,7 @@ function cancelValueFor(request: DialogRequest): unknown {
       return 'cancel';
     case 'text':
     case 'new-team':
+    case 'new-game':
       return null;
     case 'recovery':
       return 'discard';
@@ -140,4 +157,6 @@ export const ask = {
   text: (options: Omit<TextRequest, 'kind'>) => request({ kind: 'text', ...options }),
   recovery: (savedAt: number, names: string[]) => request({ kind: 'recovery', savedAt, names }),
   newTeam: () => request({ kind: 'new-team' }),
+  newGame: (initial: NewGameDetails, teamName: string | null) =>
+    request({ kind: 'new-game', initial, teamName }),
 };

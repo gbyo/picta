@@ -15,6 +15,7 @@ import {
   Save,
   ScanEye,
   Square,
+  Swords,
   Trophy,
   Undo2,
   Users,
@@ -43,7 +44,7 @@ import {
 } from '@/actions/output';
 import { newShow, openShow, saveShow } from '@/actions/document';
 import { chooseAndAddMedia } from '@/actions/media';
-import { endSet, rally, undoScoreAction, scoreAction } from '@/actions/match';
+import { endSet, newGame, rally, undoScoreAction, scoreAction } from '@/actions/match';
 import {
   beginManualLineup,
   endCue,
@@ -104,7 +105,7 @@ export function CommandPalette() {
   return (
     <CommandDialog open={open} onOpenChange={(value) => openPalette(value)} title="Command palette">
       <Command loop>
-        <CommandInput placeholder="Type a command, Screen or player…" />
+        <CommandInput placeholder="Type a command, Layout or player…" />
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Output">
@@ -154,7 +155,7 @@ export function CommandPalette() {
               Identify Displays
             </Item>
           </CommandGroup>
-          <CommandGroup heading={live ? 'Switch Screen' : 'Go live with Screen'}>
+          <CommandGroup heading={live ? 'Switch Layout' : 'Go live with Layout'}>
             {screens.map((screen, index) => (
               <Item
                 key={screen.id}
@@ -254,6 +255,9 @@ export function CommandPalette() {
           <CommandGroup heading="Show">
             <Item value="new show" onSelect={() => void newShow()} icon={<FilePlus2 />}>
               New Show
+            </Item>
+            <Item value="new game opponent" onSelect={() => void newGame()} icon={<Swords />}>
+              New Game…
             </Item>
             <Item value="open show" onSelect={() => void openShow()} icon={<FolderOpen />}>
               Open Show…

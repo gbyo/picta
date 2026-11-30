@@ -16,8 +16,9 @@ import type {
 } from '@core/domain.js';
 import { defaultMediaSet } from '@core/media.js';
 import { basename, type PathStyle } from '@core/paths.js';
-import { formatBoardData, sportDefinition, type SportDefinition } from '@core/sports.js';
-import { defaultVolleyballScore } from '@core/score.js';
+import { formatBoardData, teamSportDefinition, type SportDefinition } from '@core/sports.js';
+import { defaultScore } from '@core/score.js';
+import { opponentScoreTeam } from '@core/show-file.js';
 import { describeDisplay, findById, type DisplayInfo } from '@core/monitors.js';
 import type { ThemeMessage } from '@app/events.js';
 import type { DocumentState, PictaState } from './store.js';
@@ -35,7 +36,7 @@ export function teamOf(data: ShowDocument): Team | undefined {
 }
 
 export function definitionOf(team: Team | undefined): SportDefinition | null {
-  return team ? sportDefinition(team.sport, team.customSport) : null;
+  return team ? teamSportDefinition(team) : null;
 }
 
 export function screenById(data: ShowDocument, id: string | null | undefined): Screen | undefined {
@@ -150,8 +151,12 @@ export function outputThemeFor(data: ShowDocument, screen: Screen): ThemeMessage
 }
 
 export function scoreOf(data: ShowDocument) {
-  return data.event.score ?? defaultVolleyballScore(teamOf(data));
+  const team = teamOf(data);
+  return data.event.score ?? defaultScore(team?.sport ?? 'volleyball', team, data.teamSide);
 }
+
+/** The opponent as the scoreboard shows it: a Quick Opponent or a team resource. */
+export const opponentScoreSide = opponentScoreTeam;
 
 /** Volleyball scoring is relevant when a Screen shows it or the team plays volleyball. */
 export function scoreInUse(data: ShowDocument): boolean {
@@ -196,7 +201,7 @@ export function displayDescription(display: DisplayInfo): string {
 export type ReadinessLevel = 'ok' | 'warn' | 'block' | 'info';
 
 export interface ReadinessItem {
-  id: 'display' | 'media' | 'team' | 'screen';
+  id: 'display' | 'media' | 'team' | 'screen' | 'lineup';
   level: ReadinessLevel;
   label: string;
   detail: string;

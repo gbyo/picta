@@ -5,22 +5,21 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          # The portable x64 Windows executable is the primary artifact.
+          - os: ubuntu-24.04
+            artifact: Picta-linux-x86_64.tar.gz
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
             artifact: Picta-windows-x64.exe
           - os: macos-latest
-            target: universal-apple-darwin
             artifact: Picta-macos-universal.dmg
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            artifact: Picta-linux-x86_64.AppImage
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -29,88 +28,46 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
         with:
-          targets: ${{ matrix.target != 'universal-apple-darwin' && matrix.target || 'x86_64-apple-darwin,aarch64-apple-darwin' }}
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
+          go-version-file: go.mod
+          cache: true
+      - name: Version
+        id: version
+        shell: bash
+        run: echo "value=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run build
 
-      - name: Install Linux build dependencies
+      - name: Package (Linux)
         if: startsWith(matrix.os, 'ubuntu')
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+          tools/package/linux.sh "${{ steps.version.outputs.value }}" artifacts
 
-      - run: npm ci
-
-      # Windows: no installer and no bundled WebView2. Just the executable,
-      # which is the whole application.
-      - name: Build portable executable (Windows)
-        if: startsWith(matrix.os, 'windows')
-        run: npm run tauri build -- --target ${{ matrix.target }} --no-bundle
-      - name: Collect Windows artifact
+      # Windows: no installer. The executable is the whole application; it
+      # uses the WebView2 runtime already present on current Windows.
+      - name: Package (Windows)
         if: startsWith(matrix.os, 'windows')
         shell: bash
         run: |
           mkdir -p artifacts
-          cp "src-tauri/target/${{ matrix.target }}/release/Picta.exe" "artifacts/${{ matrix.artifact }}"
-          ls -l artifacts
+          for arch in amd64 arm64; do
+            name=$([ "$arch" = amd64 ] && echo x64 || echo arm64)
+            CGO_ENABLED=0 GOARCH=$arch go build -tags production -trimpath -buildvcs=false \
+              -ldflags="-H=windowsgui -w -s -X main.version=${{ steps.version.outputs.value }}" \
+              -o "artifacts/Picta-windows-$name.exe" .
+          done
 
-      - name: Build (macOS)
+      - name: Package (macOS)
         if: startsWith(matrix.os, 'macos')
-        run: npm run tauri build -- --target universal-apple-darwin --bundles dmg
-      - name: Collect macOS artifact
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          mkdir -p artifacts
-          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "artifacts/${{ matrix.artifact }}"
-
-      - name: Build (Linux)
-        if: startsWith(matrix.os, 'ubuntu')
-        run: npm run tauri build -- --bundles appimage
-      - name: Collect Linux artifact
-        if: startsWith(matrix.os, 'ubuntu')
-        run: |
-          mkdir -p artifacts
-          cp src-tauri/target/release/bundle/appimage/*.AppImage "artifacts/${{ matrix.artifact }}"
+        run: tools/package/macos.sh "${{ steps.version.outputs.value }}" artifacts
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: artifacts/${{ matrix.artifact }}
-          if-no-files-found: error
-
-  # Optional: ARM64 Windows. Kept out of the required set because the
-  # windows-11-arm runner is not available to every account, and a job that
-  # never gets a runner would otherwise block the release indefinitely.
-  build-windows-arm64:
-    runs-on: windows-11-arm
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-pc-windows-msvc
-      - uses: swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: aarch64-pc-windows-msvc
-      - run: npm ci
-      - run: npm run tauri build -- --target aarch64-pc-windows-msvc --no-bundle
-      - shell: bash
-        run: |
-          mkdir -p artifacts
-          cp "src-tauri/target/aarch64-pc-windows-msvc/release/Picta.exe" artifacts/Picta-windows-arm64.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Picta-windows-arm64.exe
-          path: artifacts/Picta-windows-arm64.exe
+          name: ${{ matrix.os }}
+          path: artifacts/*
           if-no-files-found: error
 
   release:
@@ -125,8 +82,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       # Publish outright. A draft release is invisible to the in-app update
-      # check, which asks GitHub for /releases/latest and never sees drafts,
-      # so a tag that only ever produced a draft told nobody anything.
+      # check, which asks GitHub for /releases/latest and never sees drafts.
       - uses: softprops/action-gh-release@v2
         with:
           files: artifacts/*
@@ -135,10 +91,11 @@ jobs:
           body: |
             ## Downloads
 
+            - **Linux** — `Picta-linux-x86_64.tar.gz`. Ubuntu 24.04 or newer; the
+              included README lists the packages to install.
             - **Windows** — `Picta-windows-x64.exe` (or `Picta-windows-arm64.exe`).
               Put it anywhere and run it. No installer and no administrator rights
               are needed; it uses the WebView2 runtime already present on modern
               Windows.
             - **macOS** — `Picta-macos-universal.dmg`. Universal binary for Apple
-              silicon and Intel.
-            - **Linux** — `Picta-linux-x86_64.AppImage`. Mark it executable and run it.
+              silicon and Intel. Not notarized: open it with right-click, Open.

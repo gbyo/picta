@@ -6,8 +6,10 @@
  * renders the display-ready commands it receives.
  */
 
-import { emit, listen } from '@tauri-apps/api/event';
+import type { EventBus } from './app/native.js';
+import { hostBus } from './app/hosts/detect.js';
 import { renderScoreboard } from './app/scoreboard-ui.js';
+import { applyCardMode, fitPlayerCard, makeCard } from './app/player-card-ui.js';
 import {
   EVENT_BACKGROUND,
   EVENT_BOARD,
@@ -23,6 +25,8 @@ import {
   EVENT_LAYOUT_EDIT_END,
   EVENT_LAYOUT_EDIT_UPDATE,
   EVENT_PLAYBACK,
+  EVENT_PRESENT_CONCEAL,
+  EVENT_PRESENT_REVEAL,
   EVENT_READY,
   EVENT_READY_REQUEST,
   EVENT_RESULT,
@@ -47,11 +51,10 @@ import {
 } from './app/events.js';
 import type {
   BoardData,
-  Cue,
   LayoutNode,
   PanelContent,
   ScreenPanel,
-  VolleyballScoreState,
+  ScoreState,
   ZoneRole,
 } from './core/domain.js';
 import type { BoardRow as LegacyBoardRow } from './core/lineup.js';
@@ -196,7 +199,7 @@ function setScreen(message: ScreenMessage): void {
   const panelIds = message.screen.panels
     .filter((panel) => zones.get(panel.id)?.root.isConnected)
     .map((panel) => panel.id);
-  void emit(EVENT_SCREEN_READY, { sessionToken: message.sessionToken, panelIds });
+  void bus.emit(EVENT_SCREEN_READY, { sessionToken: message.sessionToken, panelIds });
 }
 
 function createNode(node: LayoutNode): HTMLElement {
@@ -331,7 +334,7 @@ function stopVideo(renderer: ZoneRenderer): void {
 }
 
 function sendResult(request: BackgroundMediaMessage, ok: boolean): void {
-  void emit(EVENT_RESULT, {
+  void bus.emit(EVENT_RESULT, {
     token: request.token,
     ok,
     ...(request.zoneId ? { zoneId: request.zoneId } : {}),
@@ -341,7 +344,7 @@ function sendResult(request: BackgroundMediaMessage, ok: boolean): void {
 }
 
 function sendPlayback(event: PlaybackEvent): void {
-  void emit(EVENT_PLAYBACK, event);
+  void bus.emit(EVENT_PLAYBACK, event);
 }
 
 function acceptRequest(request: BackgroundMediaMessage): boolean {
@@ -557,7 +560,7 @@ function renderBoard(renderer: ZoneRenderer, data: BoardData): void {
   }
 }
 
-function renderScore(renderer: ZoneRenderer, score: VolleyballScoreState): void {
+function renderScore(renderer: ZoneRenderer, score: ScoreState): void {
   const shell = renderer.board;
   if (!shell) return;
   shell.className = 'scoreboard-shell';
@@ -579,58 +582,6 @@ function legacyBoard(rows: LegacyBoardRow[]): BoardData {
       values: [row.kills, row.assists, row.digs, row.blocks],
     })),
   };
-}
-
-function makeCard(cue: Extract<Cue, { type: 'player-card' }>, photoSrc?: string): HTMLElement {
-  const card = document.createElement('section');
-  card.className = 'player-card';
-  if (!photoSrc) card.classList.add('no-photo');
-  const number = document.createElement('p');
-  number.className = 'player-number';
-  number.textContent = cue.number ? `#${cue.number}` : '';
-  const copy = document.createElement('div');
-  copy.className = 'player-copy';
-  const name = document.createElement('h1');
-  name.className = 'player-name';
-  name.textContent = cue.name;
-  const position = document.createElement('p');
-  position.className = 'player-position';
-  position.textContent = cue.position;
-  copy.append(name, position);
-  const stats = document.createElement('div');
-  stats.className = 'player-stats';
-  for (const stat of cue.stats.slice(0, 4)) {
-    const item = document.createElement('div');
-    item.className = 'player-stat';
-    const value = document.createElement('span');
-    value.className = 'player-stat-value';
-    value.textContent = stat.value;
-    const label = document.createElement('span');
-    label.className = 'player-stat-label';
-    label.textContent = stat.label;
-    item.append(value, label);
-    stats.append(item);
-  }
-  if (photoSrc) {
-    const photo = document.createElement('img');
-    photo.className = 'player-photo';
-    photo.alt = '';
-    photo.src = photoSrc;
-    photo.addEventListener('error', () => photo.remove(), { once: true });
-    card.append(photo);
-  }
-  card.append(number, copy, stats);
-  return card;
-}
-
-function applyCardMode(card: HTMLElement, host: HTMLElement): void {
-  const rect = host.getBoundingClientRect();
-  const ratio = rect.width / Math.max(1, rect.height);
-  card.classList.toggle('wide', host.classList.contains('wide') || ratio > 2.3);
-  card.classList.toggle(
-    'tall',
-    host.classList.contains('tall') || 1 / Math.max(ratio, 0.01) > 1.25,
-  );
 }
 
 function renderCue(message: CueMessage): void {
@@ -662,6 +613,8 @@ function renderCue(message: CueMessage): void {
       clearElementMedia(fullCue);
       fullCue.replaceChildren(card);
       fullCue.hidden = false;
+      fitPlayerCard(card);
+      return;
     } else {
       const renderer = targetRenderer;
       if (!renderer) return;
@@ -669,6 +622,7 @@ function renderCue(message: CueMessage): void {
       renderer.cueCard = card;
       renderer.root.append(card);
     }
+    fitPlayerCard(card);
     return;
   }
   if (cue.type === 'image' && message.src) {
@@ -774,40 +728,51 @@ window.addEventListener('keydown', (event) => {
   const keys = ['ArrowLeft', 'ArrowRight', ' ', 'Escape'];
   if (!keys.includes(event.key)) return;
   event.preventDefault();
-  void emit(EVENT_KEY, { key: event.key });
+  void bus.emit(EVENT_KEY, { key: event.key });
 });
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
+/** The host's message channel to the controller. Inert until `main` connects it. */
+let bus: EventBus = { emit: async () => undefined, listen: async () => () => undefined };
+
 async function main(): Promise<void> {
-  await listen<ShowRequest>(EVENT_SHOW, (event) => queueMedia({ ...event.payload, type: 'image' }));
-  await listen<BackgroundMediaMessage>(EVENT_BACKGROUND, (event) => queueMedia(event.payload));
-  await listen<ClearMessage>(EVENT_CLEAR, (event) => clear(event.payload));
-  await listen<LayoutMessage>(EVENT_LAYOUT, (event) => setLayout(event.payload));
-  await listen<ScreenMessage>(EVENT_SCREEN, (event) => setScreen(event.payload));
-  await listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_BEGIN, (event) =>
-    renderEditPreview(event.payload),
+  const host = await hostBus();
+  if (!host) return;
+  bus = host;
+  // The window stays concealed (black) until the host confirms it is on the
+  // chosen display and reveals it.
+  const concealment = document.documentElement.classList;
+  await bus.listen(EVENT_PRESENT_REVEAL, () => concealment.remove('concealed'));
+  await bus.listen(EVENT_PRESENT_CONCEAL, () => concealment.add('concealed'));
+  await bus.listen<ShowRequest>(EVENT_SHOW, (payload) => queueMedia({ ...payload, type: 'image' }));
+  await bus.listen<BackgroundMediaMessage>(EVENT_BACKGROUND, (payload) => queueMedia(payload));
+  await bus.listen<ClearMessage>(EVENT_CLEAR, (payload) => clear(payload));
+  await bus.listen<LayoutMessage>(EVENT_LAYOUT, (payload) => setLayout(payload));
+  await bus.listen<ScreenMessage>(EVENT_SCREEN, (payload) => setScreen(payload));
+  await bus.listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_BEGIN, (payload) =>
+    renderEditPreview(payload),
   );
-  await listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_UPDATE, (event) =>
-    renderEditPreview(event.payload),
+  await bus.listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_UPDATE, (payload) =>
+    renderEditPreview(payload),
   );
-  await listen(EVENT_LAYOUT_EDIT_END, () => endEditPreview());
-  await listen<ThemeMessage>(EVENT_THEME, (event) => setTheme(event.payload));
-  await listen<BoardMessage>(EVENT_BOARD, (event) => {
-    const data = event.payload.data ?? legacyBoard(event.payload.rows ?? []);
+  await bus.listen(EVENT_LAYOUT_EDIT_END, () => endEditPreview());
+  await bus.listen<ThemeMessage>(EVENT_THEME, (payload) => setTheme(payload));
+  await bus.listen<BoardMessage>(EVENT_BOARD, (payload) => {
+    const data = payload.data ?? legacyBoard(payload.rows ?? []);
     const board = boardRenderer();
     if (board) renderBoard(board, data);
   });
-  await listen<ScoreMessage>(EVENT_SCORE, (event) => {
-    if (event.payload.sessionToken !== latestSessionToken) return;
+  await bus.listen<ScoreMessage>(EVENT_SCORE, (payload) => {
+    if (payload.sessionToken !== latestSessionToken) return;
     const renderer = scoreRenderer();
-    if (renderer) renderScore(renderer, event.payload.data);
+    if (renderer) renderScore(renderer, payload.data);
   });
-  await listen<CueMessage>(EVENT_CUE, (event) => renderCue(event.payload));
-  await listen<CueEndMessage>(EVENT_CUE_END, (event) => endCue(event.payload));
+  await bus.listen<CueMessage>(EVENT_CUE, (payload) => renderCue(payload));
+  await bus.listen<CueEndMessage>(EVENT_CUE_END, (payload) => endCue(payload));
   // Compatibility with the v1 controller while the app migrates old shows.
-  await listen<TakeoverRequest>(EVENT_TAKEOVER, (event) => {
-    const request = event.payload;
+  await bus.listen<TakeoverRequest>(EVENT_TAKEOVER, (payload) => {
+    const request = payload;
     renderCue({
       cue: {
         type: 'player-card',
@@ -821,17 +786,17 @@ async function main(): Promise<void> {
       },
     });
   });
-  await listen(EVENT_TAKEOVER_END, () =>
+  await bus.listen(EVENT_TAKEOVER_END, () =>
     endCue({ sessionToken: latestSessionToken, cueToken: latestCueToken }),
   );
-  await listen<ReadyRequest>(EVENT_READY_REQUEST, (event) => {
-    if (typeof event.payload?.token !== 'number') return;
-    void emit(EVENT_READY, { token: event.payload.token });
+  await bus.listen<ReadyRequest>(EVENT_READY_REQUEST, (payload) => {
+    if (typeof payload?.token !== 'number') return;
+    void bus.emit(EVENT_READY, { token: payload.token });
   });
   // Kept for the older Playback adapter. OutputController uses the correlated
   // request/response handshake above, so this uncorrelated startup notice can
   // never satisfy a later start by accident.
-  await emit(EVENT_READY, { token: 0 });
+  await bus.emit(EVENT_READY, { token: 0 });
 }
 
 void main();

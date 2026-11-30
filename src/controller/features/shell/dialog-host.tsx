@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { History, TriangleAlert } from 'lucide-react';
-import { allBuiltInSports } from '@core/sports.js';
+import type { NewGameDetails } from '@core/new-game.js';
+import { allSports } from '@core/sports.js';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -23,6 +24,7 @@ import {
   resolveCurrent,
   useCurrentDialog,
   type ConfirmRequest,
+  type NewGameRequest,
   type NewTeamDetails,
   type RecoveryRequest,
   type SaveChangesRequest,
@@ -167,7 +169,7 @@ function TextBody({ request }: { request: TextRequest }) {
   );
 }
 
-const SPORTS = allBuiltInSports();
+const SPORTS = allSports();
 
 function NewTeamBody() {
   const [details, setDetails] = useState<NewTeamDetails>({
@@ -175,7 +177,6 @@ function NewTeamBody() {
     sport: 'volleyball',
     primary: '#1b4b36',
     secondary: '#ffffff',
-    customName: '',
   });
   const [error, setError] = useState<string | null>(null);
   const submit = (event: FormEvent) => {
@@ -215,15 +216,16 @@ function NewTeamBody() {
           <Label>Sport</Label>
           <Select
             value={details.sport}
-            onValueChange={(value) => setDetails({ ...details, sport: String(value) })}
+            onValueChange={(value) =>
+              setDetails({
+                ...details,
+                sport: value === 'basketball' ? 'basketball' : 'volleyball',
+              })
+            }
           >
             <SelectTrigger className="w-full" aria-label="Sport">
               <SelectValue>
-                {(value: string) =>
-                  value === 'custom'
-                    ? 'Custom sport'
-                    : (SPORTS.find((sport) => sport.id === value)?.name ?? value)
-                }
+                {(value: string) => SPORTS.find((sport) => sport.id === value)?.name ?? value}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -232,7 +234,6 @@ function NewTeamBody() {
                   {sport.name}
                 </SelectItem>
               ))}
-              <SelectItem value="custom">Custom sport</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -252,31 +253,106 @@ function NewTeamBody() {
           </div>
         </div>
       </div>
-      {details.sport === 'custom' ? (
-        <div className="grid gap-1.5">
-          <Label htmlFor="custom-name">Sport name</Label>
-          <Input
-            id="custom-name"
-            value={details.customName ?? ''}
-            placeholder="e.g. Ultimate"
-            onChange={(event) => setDetails({ ...details, customName: event.currentTarget.value })}
-          />
-          <p className="text-[11.5px] text-fg-faint">
-            You add the statistics you want to count in Roster.
-          </p>
-        </div>
-      ) : (
-        preset && (
-          <p className="text-[11.5px] text-fg-faint">
-            Counts {preset.stats.map((stat) => stat.label.toLocaleLowerCase()).join(', ')}. Starts
-            with {preset.defaultGroups.map((group) => group.name).join(' and ')} groups.
-          </p>
-        )
+      {preset && (
+        <p className="text-[11.5px] text-fg-faint">
+          Counts {preset.stats.map((stat) => stat.label.toLocaleLowerCase()).join(', ')}. Starts
+          with {preset.defaultGroups.map((group) => group.name).join(' and ')} groups.
+        </p>
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={() => cancelCurrent()}>Cancel</Button>
         <Button variant="primary" type="submit">
           Create Team
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function NewGameBody({ request }: { request: NewGameRequest }) {
+  const [details, setDetails] = useState<NewGameDetails>(() => ({
+    opponent: { ...request.initial.opponent },
+    teamSide: request.initial.teamSide,
+  }));
+  const [error, setError] = useState<string | null>(null);
+  const opponent = details.opponent;
+  const setOpponent = (patch: Partial<NewGameDetails['opponent']>) => {
+    setDetails({ ...details, opponent: { ...opponent, ...patch } });
+    setError(null);
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!opponent.name.trim()) {
+      setError('Enter the opponent’s name.');
+      return;
+    }
+    resolveCurrent(details);
+  };
+  const ours = request.teamName ?? 'Our side';
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <div>
+        <DialogTitle className="text-[14px] font-semibold">New game</DialogTitle>
+        <DialogDescription className="mt-1 text-[12px] text-fg-muted">
+          The score, player statistics and tonight’s lineup changes start over. The team, media and
+          Layouts stay. You can undo this.
+        </DialogDescription>
+      </div>
+      <div className="grid grid-cols-[1fr_auto] gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="opponent-name">Opponent</Label>
+          <Input
+            id="opponent-name"
+            autoFocus
+            maxLength={40}
+            value={opponent.name}
+            placeholder="e.g. Eagles"
+            onChange={(event) => setOpponent({ name: event.currentTarget.value })}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Colour</Label>
+          <input
+            type="color"
+            aria-label="Opponent colour"
+            value={opponent.color}
+            onChange={(event) => setOpponent({ color: event.currentTarget.value })}
+            className="h-7 w-9 cursor-pointer rounded-[4px] border border-line-strong bg-transparent p-0.5"
+          />
+        </div>
+      </div>
+      {error && <p className="-mt-2 text-[11.5px] text-danger">{error}</p>}
+      <div className="grid gap-1.5">
+        <Label htmlFor="opponent-short">Short name (optional)</Label>
+        <Input
+          id="opponent-short"
+          maxLength={12}
+          value={opponent.shortName ?? ''}
+          placeholder="e.g. EAG"
+          onChange={(event) => setOpponent({ shortName: event.currentTarget.value })}
+        />
+      </div>
+      <fieldset className="grid gap-1.5">
+        <legend className="mb-1.5 text-[12px] font-medium text-fg">{ours} plays</legend>
+        <div className="flex gap-1.5" role="radiogroup" aria-label={`${ours} plays`}>
+          {(['home', 'away'] as const).map((side) => (
+            <Button
+              key={side}
+              type="button"
+              role="radio"
+              aria-checked={details.teamSide === side}
+              variant={details.teamSide === side ? 'primary' : 'default'}
+              onClick={() => setDetails({ ...details, teamSide: side })}
+            >
+              {side === 'home' ? 'Home · left' : 'Away · right'}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      <div className="flex justify-end gap-2">
+        <Button onClick={() => cancelCurrent()}>Cancel</Button>
+        <Button variant="primary" type="submit">
+          Start New Game
         </Button>
       </div>
     </form>
@@ -291,14 +367,20 @@ export function DialogHost() {
   const onOpenChange = (open: boolean) => {
     if (!open) cancelCurrent();
   };
-  if (request.kind === 'text' || request.kind === 'new-team')
+  if (request.kind === 'text' || request.kind === 'new-team' || request.kind === 'new-game')
     return (
       <Dialog open onOpenChange={onOpenChange} key={current.id}>
         <DialogContent
           className="w-[min(420px,calc(100%-32px))] sm:max-w-none"
           showCloseButton={false}
         >
-          {request.kind === 'text' ? <TextBody request={request} /> : <NewTeamBody />}
+          {request.kind === 'text' ? (
+            <TextBody request={request} />
+          ) : request.kind === 'new-game' ? (
+            <NewGameBody request={request} />
+          ) : (
+            <NewTeamBody />
+          )}
         </DialogContent>
       </Dialog>
     );

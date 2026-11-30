@@ -19,6 +19,7 @@ import {
   mediaPanel,
   outputThemeFor,
   programScreen,
+  readiness,
   screenById,
   scoreOf,
 } from '../state/derive.js';
@@ -64,7 +65,7 @@ const BEGIN_FAILURES: Record<string, { title: string; detail: string }> = {
     detail: 'The presentation window became unavailable while starting. Nothing was shown.',
   },
   'screen-not-ready': {
-    title: 'The Screen did not finish loading',
+    title: 'The Layout did not finish loading',
     detail: 'Its panels never reported ready, so nothing was shown.',
   },
   'initial-content-not-ready': {
@@ -109,6 +110,21 @@ export function invalidatePreflight(paths?: readonly string[]): void {
  * itself and never mark the output live.
  */
 let attempt = 0;
+
+/**
+ * The Go Live button. A blocking issue (no display, nothing playable) opens
+ * the readiness preflight instead of failing after the fact.
+ */
+export async function requestGoLive(): Promise<boolean> {
+  const state = getState();
+  if (state.output.phase !== 'off') return false;
+  if (readiness(state).some((item) => item.level === 'block')) {
+    setState({ readinessOpen: true });
+    return false;
+  }
+  setState({ readinessOpen: false });
+  return goLive();
+}
 
 export async function goLive(): Promise<boolean> {
   const state = getState();
@@ -289,6 +305,24 @@ export async function handleOutputStopped(reason: OutputStopReason): Promise<voi
   } else {
     fail('Output stopped: nothing could play', 'Every remaining media item failed to load.');
   }
+}
+
+/**
+ * The host already concealed and closed the output because it left its
+ * display. Stop everything behind it and say so; never re-target by itself.
+ */
+export async function handlePresentationLost(): Promise<void> {
+  const state = getState();
+  if (state.output.phase !== 'live') return;
+  const { platform, output } = rt();
+  attempt += 1;
+  setState({ lostDisplayHint: state.prefs.displayHint });
+  output.abandon();
+  await platform.presentation.close().catch(() => undefined);
+  fail(
+    'The output left its display',
+    'Output stopped. Check the display connection, then Go Live again.',
+  );
 }
 
 /** Switch the live Screen (or arm one while off air). Runtime only: never dirties the show. */
