@@ -13,7 +13,7 @@ import { getState } from './state/store';
 import { scoreInUse } from './state/derive';
 import { nextMedia, previousMedia, selectScreen } from './actions/output';
 import { endCue } from './actions/cues';
-import { rally, undoScoreAction, undoLastStat } from './actions/match';
+import { newGame, rally, undoScoreAction, undoLastStat } from './actions/match';
 import { openPalette, openShortcuts, setMode } from './actions/ui';
 import { newShow, openShow, saveShow } from './actions/document';
 
@@ -48,6 +48,7 @@ export const SHORTCUTS: ShortcutInfo[] = [
   },
   { keys: ['?'], label: 'Keyboard shortcuts', group: 'Workspace' },
   { keys: [mod.replace('+', ''), 'N'], label: 'New show', group: 'Show' },
+  { keys: [mod.replace('+', ''), '⇧', 'N'], label: 'New game (opponent and side)', group: 'Show' },
   { keys: [mod.replace('+', ''), 'O'], label: 'Open show', group: 'Show' },
   { keys: [mod.replace('+', ''), 'S'], label: 'Save show', group: 'Show' },
 ];
@@ -91,7 +92,10 @@ export function handleGlobalKey(event: KeyboardEvent): void {
     }
     // In the desktop app the native menu owns these accelerators.
     if (!state.native) {
-      if (key === 'n') {
+      if (key === 'n' && event.shiftKey) {
+        event.preventDefault();
+        void newGame();
+      } else if (key === 'n') {
         event.preventDefault();
         void newShow();
       } else if (key === 'o') {

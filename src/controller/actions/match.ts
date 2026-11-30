@@ -7,13 +7,20 @@
  * the player's points and the team score together and Undo must reverse both.
  */
 
-import type { BasketballScoreState, ScoreSide, VolleyballScoreState } from '@core/domain.js';
+import type {
+  BasketballScoreState,
+  ScoreSide,
+  ShowDocument,
+  VolleyballScoreState,
+} from '@core/domain.js';
+import { newGameDefaults, startNewGame } from '@core/new-game.js';
 import type { BasketballAction } from '@core/basketball.js';
 import {
   basketballPlayerFoul,
   basketballPlayerScore,
   basketballPlayerStat,
   basketballTeamAction,
+  emptyGameLog,
   lastGameEntry,
   undoGame,
   type GameChange,
@@ -29,11 +36,11 @@ import {
   type ScoreHistory,
 } from '@core/score.js';
 import { setLiveGroupPlayers } from '@core/teams.js';
-import { setStatValue, stepStat, undoStat } from '@core/stat-log.js';
+import { emptyStatLog, setStatValue, stepStat, undoStat } from '@core/stat-log.js';
 import { ask } from '../state/dialogs.js';
 import { definitionOf, effectiveGroupIds, scoreOf, teamOf } from '../state/derive.js';
 import { getState, setState } from '../state/store.js';
-import { setEvent, updateOpponent } from './edit.js';
+import { setEvent, updateOpponent, updateShow } from './edit.js';
 import { notify } from './notify.js';
 
 function commitHistory(history: ScoreHistory): void {
@@ -355,4 +362,57 @@ function syncQuickOpponent(side: ScoreSide): void {
   const quick = data.opponent.opponent;
   if (quick.name === shown.name && quick.color === shown.primaryColor) return;
   updateOpponent({ ...quick, name: shown.name, color: shown.primaryColor });
+}
+
+// ---------------------------------------------------------------------------
+// New game
+// ---------------------------------------------------------------------------
+
+/**
+ * Start the next game in this show: ask for the opponent and side, then reset
+ * the score, statistics and tonight's group changes. The team, media and
+ * Layouts stay. The toast's Undo puts the previous game back exactly, as long
+ * as nothing has been scored in the new one.
+ */
+export async function newGame(): Promise<boolean> {
+  const before = getState();
+  const data = before.doc.show.data;
+  const details = await ask.newGame(newGameDefaults(data), teamOf(data)?.name ?? null);
+  if (!details) return false;
+  const latest = getState().doc.show.data;
+  const next = startNewGame(latest, details);
+  if (next === latest) return false;
+  const saved = {
+    data: latest,
+    scoreHistory: getState().scoreHistory,
+    statLog: getState().statLog,
+    gameLog: getState().gameLog,
+  };
+  updateShow(() => next, ['show']);
+  setState({
+    scoreHistory: createScoreHistory(scoreOf(next)),
+    statLog: emptyStatLog(),
+    gameLog: emptyGameLog(),
+    correcting: false,
+  });
+  notify.undoable(`New game against ${details.opponent.name.trim()}`, {
+    run: () => {
+      const current = getState().doc.show.data;
+      if (current.event !== next.event || current.opponent !== next.opponent) {
+        notify.info('The new game has changed since. Correct it instead.');
+        return;
+      }
+      updateShow(() => ({ ...current, ...pickGame(saved.data) }), ['show']);
+      setState({
+        scoreHistory: saved.scoreHistory,
+        statLog: saved.statLog,
+        gameLog: saved.gameLog,
+      });
+    },
+  });
+  return true;
+}
+
+function pickGame(show: ShowDocument): Pick<ShowDocument, 'event' | 'opponent' | 'teamSide'> {
+  return { event: show.event, opponent: show.opponent, teamSide: show.teamSide };
 }

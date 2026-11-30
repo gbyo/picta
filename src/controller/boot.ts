@@ -37,6 +37,7 @@ import {
   saveTeam,
 } from './actions/document.js';
 import { addMediaPaths } from './actions/media.js';
+import { newGame } from './actions/match.js';
 import { endCue } from './actions/cues.js';
 import { setMode, openPalette } from './actions/ui.js';
 import { notify } from './actions/notify.js';
@@ -142,6 +143,9 @@ export function handleMenu(id: string): void {
       return;
     case 'save-team':
       void saveTeam();
+      return;
+    case 'new-game':
+      void newGame();
       return;
     case 'check-updates':
       void checkForUpdates(true);

@@ -6,7 +6,7 @@ import { periodLabel } from '@core/basketball.js';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { basketballAction, recolorSide, resetMatch, scoreAction } from '@/actions/match';
+import { basketballAction, newGame, recolorSide, resetMatch, scoreAction } from '@/actions/match';
 import { ask } from '@/state/dialogs';
 import { TeamName } from './team-name';
 
@@ -297,6 +297,16 @@ export function CorrectScoreDialog({
             }}
           >
             Reset score…
+          </Button>
+          <Button
+            variant="ghost"
+            className="mr-auto"
+            onClick={() => {
+              onOpenChange(false);
+              void newGame();
+            }}
+          >
+            New game…
           </Button>
           <Button size="lg" onClick={() => onOpenChange(false)}>
             Done

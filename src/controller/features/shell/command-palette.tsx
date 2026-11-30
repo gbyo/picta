@@ -15,6 +15,7 @@ import {
   Save,
   ScanEye,
   Square,
+  Swords,
   Trophy,
   Undo2,
   Users,
@@ -43,7 +44,7 @@ import {
 } from '@/actions/output';
 import { newShow, openShow, saveShow } from '@/actions/document';
 import { chooseAndAddMedia } from '@/actions/media';
-import { endSet, rally, undoScoreAction, scoreAction } from '@/actions/match';
+import { endSet, newGame, rally, undoScoreAction, scoreAction } from '@/actions/match';
 import {
   beginManualLineup,
   endCue,
@@ -254,6 +255,9 @@ export function CommandPalette() {
           <CommandGroup heading="Show">
             <Item value="new show" onSelect={() => void newShow()} icon={<FilePlus2 />}>
               New Show
+            </Item>
+            <Item value="new game opponent" onSelect={() => void newGame()} icon={<Swords />}>
+              New Game…
             </Item>
             <Item value="open show" onSelect={() => void openShow()} icon={<FolderOpen />}>
               Open Show…

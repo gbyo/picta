@@ -45,6 +45,7 @@ func buildMenu(app *application.App, storage *Storage) *application.Menu {
 	file := menu.AddSubmenu("File")
 	file.Add("New").SetAccelerator("CmdOrCtrl+N").OnClick(emit("new"))
 	file.Add("Open…").SetAccelerator("CmdOrCtrl+O").OnClick(emit("open"))
+	file.Add("New Game…").SetAccelerator("CmdOrCtrl+Shift+N").OnClick(emit("new-game"))
 	file.AddSeparator()
 	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(emit("save"))
 	file.Add("Save As…").SetAccelerator("CmdOrCtrl+Shift+S").OnClick(emit("save-as"))
