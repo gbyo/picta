@@ -66,6 +66,9 @@ start)
     go build -tags production -buildvcs=false -o "$state/picta" .
   fi
   mkdir -p "$state/home"
+  # The container has no sound card. A null ALSA device lets videos with
+  # audio play (and be inspected) instead of failing on the audio sink.
+  printf 'pcm.!default { type null }\nctl.!default { type hw card 0 }\n' >"$state/home/.asoundrc"
   HOME="$state/home" dbus-run-session -- "$state/picta" "${2:-}" >"$state/app.log" 2>&1 &
   w=$(window); xdotool windowmove "$w" 0 0; echo "window $w"
   ;;

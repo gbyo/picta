@@ -216,3 +216,42 @@ export function setIntroOrder(team: Team, playerIds: readonly string[]): Team {
 export function cloneTeam(team: Team): Team {
   return JSON.parse(JSON.stringify(team)) as Team;
 }
+
+/** Every media file a team refers to: player photos and intros, logo, lineup opener and closer. */
+export function teamMediaRefs(team: Team): MediaRef[] {
+  return [
+    ...team.players.flatMap((player) => [player.media.photo, player.media.introVideo]),
+    team.logo,
+    team.opener,
+    team.closer,
+  ].filter((ref): ref is MediaRef => ref !== undefined);
+}
+
+export function teamMediaPaths(team: Team): string[] {
+  return teamMediaRefs(team).map((ref) => ref.path);
+}
+
+/** Mark each team media reference missing or present after an existence check. */
+export function withTeamMediaPresence(team: Team, present: ReadonlySet<string>): Team {
+  const mark = (ref: MediaRef | undefined): MediaRef | undefined => {
+    if (!ref) return undefined;
+    const { missing: _missing, ...rest } = ref;
+    return present.has(ref.path) ? rest : { ...rest, missing: true };
+  };
+  const optional = <K extends string>(key: K, ref: MediaRef | undefined) =>
+    ref ? ({ [key]: ref } as Record<K, MediaRef>) : {};
+  const { logo: _logo, opener: _opener, closer: _closer, ...rest } = team;
+  return {
+    ...rest,
+    ...optional('logo', mark(team.logo)),
+    ...optional('opener', mark(team.opener)),
+    ...optional('closer', mark(team.closer)),
+    players: team.players.map((player) => ({
+      ...player,
+      media: {
+        ...optional('photo', mark(player.media.photo)),
+        ...optional('introVideo', mark(player.media.introVideo)),
+      },
+    })),
+  };
+}

@@ -1,5 +1,6 @@
 /** Opening legacy and v3 shows; all successful saves write v3. */
 
+import { teamMediaPaths, withTeamMediaPresence } from '../core/teams.js';
 import { native } from './native.js';
 import { parsePicta } from '../core/picta-file.js';
 import {
@@ -43,14 +44,6 @@ function pathsForMedia(resource: MediaResource): string[] {
     : (resource.data?.items.map((item) => item.path) ?? []);
 }
 
-function pathsForTeam(team: import('../core/domain.js').Team): string[] {
-  return team.players.flatMap((player) =>
-    [player.media.photo, player.media.introVideo]
-      .filter((media): media is NonNullable<typeof media> => media !== undefined)
-      .map((media) => media.path),
-  );
-}
-
 async function refreshMedia(resource: MediaResource): Promise<MediaResource> {
   if (!resource.data) return resource;
   const paths = pathsForMedia(resource);
@@ -80,7 +73,7 @@ async function refreshTeam(
   resource: import('../core/domain.js').TeamResource,
 ): Promise<import('../core/domain.js').TeamResource> {
   if (!resource.data) return resource;
-  const paths = pathsForTeam(resource.data);
+  const paths = teamMediaPaths(resource.data);
   let result: boolean[];
   try {
     result = await native().pathsExist(paths);
@@ -91,30 +84,7 @@ async function refreshTeam(
   await native()
     .allowMedia([...present])
     .catch(() => undefined);
-  const data = {
-    ...resource.data,
-    players: resource.data.players.map((player) => {
-      const photo = player.media.photo
-        ? {
-            ...player.media.photo,
-            ...(present.has(player.media.photo.path) ? {} : { missing: true }),
-          }
-        : undefined;
-      const introVideo = player.media.introVideo
-        ? {
-            ...player.media.introVideo,
-            ...(present.has(player.media.introVideo.path) ? {} : { missing: true }),
-          }
-        : undefined;
-      return {
-        ...player,
-        media: {
-          ...(photo ? { photo } : {}),
-          ...(introVideo ? { introVideo } : {}),
-        },
-      };
-    }),
-  };
+  const data = withTeamMediaPresence(resource.data, present);
   return { ...resource, data };
 }
 

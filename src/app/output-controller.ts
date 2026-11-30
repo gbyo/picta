@@ -174,6 +174,7 @@ export class OutputController {
             `Skipped ${cue.type.replace('-', ' ')} because it could not play.`,
           );
         },
+        onFinished: () => this.#resumeBackground(this.#machine?.state.currentIndex ?? -1),
         onFallback: (cue) => {
           const name = cue.type === 'video' ? (cue.label ?? 'A player') : 'A player';
           this.#handlers.onWarning(`${name}'s intro video could not play, so the card was shown.`);
@@ -540,9 +541,8 @@ export class OutputController {
 
   /** End the cue on air and give the program back to the rotation. */
   cancelCue(): void {
-    const wasActive = this.#cueQueue.active;
+    // Cancelling finishes the queue, which resumes the rotation.
     this.#cueQueue.cancel();
-    if (wasActive) this.#resumeBackground(this.#machine?.state.currentIndex ?? -1);
   }
 
   /** Lineup auto-advance: with hold on, each cue stays up until next/previous/cancel. */
@@ -636,7 +636,10 @@ export class OutputController {
     if (!machine) return;
     const event = ok ? machine.ready(token) : machine.failed(token);
     if (event?.type === 'wait-image') {
-      this.#clearTimer();
+      // Only the rotation's own timer: a cue's hold timer must survive a late
+      // background result, and the rotation never advances under a cue.
+      this.#clearImageTimer();
+      if (this.#cueQueue.active) return;
       this.#imageTimer = window.setTimeout(() => {
         this.#imageTimer = null;
         const next = machine.imageTimerFired(event.index);
@@ -739,6 +742,15 @@ export class OutputController {
     const wasCurrent = this.#machine?.state.currentIndex ?? -1;
     this.#cueToken += 1;
     const token = this.#cueToken;
+    const source =
+      cue.type === 'video' || cue.type === 'image'
+        ? (this.#cueSources.get(cue.path) ?? this.#mediaUrl(cue.path))
+        : null;
+    if (source === '') {
+      // The host has not granted this file (or it is gone): the renderer would
+      // wait forever for a source, so fail now and let fallback or skip run.
+      return false;
+    }
     const message: CueMessage = {
       cue,
       token,
@@ -746,12 +758,7 @@ export class OutputController {
       ...(this.#settings?.screen?.cueTargetPanelId
         ? { panelId: this.#settings.screen.cueTargetPanelId }
         : {}),
-      ...(cue.type === 'video'
-        ? { src: this.#cueSources.get(cue.path) ?? this.#mediaUrl(cue.path) }
-        : {}),
-      ...(cue.type === 'image'
-        ? { src: this.#cueSources.get(cue.path) ?? this.#mediaUrl(cue.path) }
-        : {}),
+      ...(source ? { src: source } : {}),
       ...(cue.type === 'player-card' && cue.photo?.path
         ? { photoSrc: this.#cuePhotos.get(cue.photo.path) ?? this.#mediaUrl(cue.photo.path) }
         : {}),
@@ -804,7 +811,9 @@ export class OutputController {
           cueToken: token,
         })
         .catch(() => undefined);
-      this.#resumeBackground(wasCurrent);
+      // The rotation resumes when the whole sequence ends (onFinished), not
+      // between cues: a background request landing in the cue's panel would
+      // tear down the next cue's video.
     });
   }
 
@@ -830,11 +839,15 @@ export class OutputController {
       .catch(() => undefined);
   }
 
-  #clearTimer(): void {
+  #clearImageTimer(): void {
     if (this.#imageTimer !== null) {
       window.clearTimeout(this.#imageTimer);
       this.#imageTimer = null;
     }
+  }
+
+  #clearTimer(): void {
+    this.#clearImageTimer();
     if (this.#cueTimer !== null) {
       window.clearTimeout(this.#cueTimer);
       this.#cueTimer = null;

@@ -14,7 +14,8 @@ import {
   programScreen,
 } from '@/state/derive';
 import { useShowData, useTeam } from '@/hooks';
-import { playGroupInOrder, playerLabel, presentSinglePlayer } from '@/actions/cues';
+import { playerLabel, presentSinglePlayer } from '@/actions/cues';
+import { runLineup } from '@/actions/lineup';
 
 function LineupAction() {
   const team = useTeam();
@@ -37,12 +38,7 @@ function LineupAction() {
         variant="ghost"
         className="h-9 w-full justify-start gap-2 px-2 text-[13px] font-medium text-fg"
         disabled={!live || busy || empty}
-        onClick={() =>
-          void playGroupInOrder(
-            { id: 'intro-order', name: 'Starting lineup', playerIds: team.introOrder },
-            team.introOrder,
-          )
-        }
+        onClick={() => void runLineup()}
       >
         <Play className="size-3.5 fill-current" />
         Run starting lineup

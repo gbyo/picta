@@ -5,6 +5,7 @@ import { VolleyballScoreboard } from './volleyball-scoreboard';
 import { BasketballScoreboard } from './basketball-scoreboard';
 import { StatsTable } from './stats-table';
 import { ProductionPanel } from './production-panel';
+import { LineupRunner } from './lineup-runner';
 
 /**
  * The live Game workspace. The workspace itself is the surface: the score
@@ -14,6 +15,8 @@ import { ProductionPanel } from './production-panel';
 export function GameWorkspace() {
   const showScore = usePicta((state) => scoreInUse(state.doc.show.data));
   const score = useScore();
+  const lineup = usePicta((state) => state.lineupRunning);
+  if (lineup) return <LineupRunner />;
   return (
     <div className="mx-auto flex h-full min-h-0 w-full max-w-[1360px] flex-col px-4">
       {showScore &&

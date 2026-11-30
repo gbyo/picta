@@ -48,6 +48,9 @@ export function cueTitle(cue: Cue, style: PathStyle = 'posix'): string {
     case 'player-card':
       return playerLabel(cue);
     case 'video':
+      if (cue.role) return cue.role === 'opener' ? 'Lineup opener' : 'Lineup closer';
+      if (cue.fallback) return playerLabel(cue.fallback);
+      return cue.label ?? mediaTitle(cue.path, style);
     case 'image':
       return cue.label ?? mediaTitle(cue.path, style);
     case 'group':

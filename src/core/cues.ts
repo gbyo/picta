@@ -96,10 +96,23 @@ export class CueQueue {
       return this.#outcomes;
     }
     const outcomes = this.#outcomes;
+    // Resolves when the sequence really ends: run out, or cancelled. Next and
+    // Previous restart the run loop, so awaiting one loop is not enough.
+    const done = new Promise<void>((resolve) => {
+      this.#settle = resolve;
+    });
     const promise = this.#run(this.#generation);
     this.#runPromise = promise;
-    await promise;
+    await done;
     return outcomes;
+  }
+
+  #settle: (() => void) | null = null;
+
+  #finish(): void {
+    const settle = this.#settle;
+    this.#settle = null;
+    settle?.();
   }
 
   /** End the current cue and the rest of the queue. */
@@ -117,6 +130,7 @@ export class CueQueue {
     }
     this.#publish();
     this.#runPromise = null;
+    this.#finish();
   }
 
   /** Skip the current cue and start the next one. */
@@ -149,6 +163,7 @@ export class CueQueue {
         this.#active = false;
         this.#publish();
         this.#handlers.onFinished?.();
+        this.#finish();
         return;
       }
       this.#publish();

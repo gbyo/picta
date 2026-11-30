@@ -1,9 +1,10 @@
 /** Native dialogs and narrow IPC for team/media-set resources. */
 
+import { teamMediaPaths, withTeamMediaPresence } from '../core/teams.js';
 import { native } from './native.js';
 import { dirname, type PathStyle } from '../core/paths.js';
 import { isSupportedMediaPath } from '../core/media.js';
-import type { MediaRef, MediaSet, Team } from '../core/domain.js';
+import type { MediaSet, Team } from '../core/domain.js';
 import { parseMediaSet, resolveMediaSetPaths, serializeMediaSet } from '../core/media-set-file.js';
 import { parseTeam, resolveTeamPaths, serializeTeam } from '../core/team-file.js';
 
@@ -129,15 +130,6 @@ export async function openMediaSet(
   }
 }
 
-function teamMediaPaths(team: Team): string[] {
-  const refs: MediaRef[] = team.players.flatMap((player) =>
-    [player.media.photo, player.media.introVideo].filter(
-      (item): item is MediaRef => item !== undefined,
-    ),
-  );
-  return refs.map((ref) => ref.path);
-}
-
 export async function openTeam(
   filePath: string,
   style: PathStyle,
@@ -148,30 +140,7 @@ export async function openTeam(
     const data = resolveTeamPaths(parsed.value, filePath, style);
     const paths = teamMediaPaths(data);
     const present = await existing(paths);
-    const refreshed: Team = {
-      ...data,
-      players: data.players.map((player) => ({
-        ...player,
-        media: {
-          ...(player.media.photo === undefined
-            ? {}
-            : {
-                photo: {
-                  ...player.media.photo,
-                  ...(present.has(player.media.photo.path) ? {} : { missing: true }),
-                },
-              }),
-          ...(player.media.introVideo === undefined
-            ? {}
-            : {
-                introVideo: {
-                  ...player.media.introVideo,
-                  ...(present.has(player.media.introVideo.path) ? {} : { missing: true }),
-                },
-              }),
-        },
-      })),
-    };
+    const refreshed: Team = withTeamMediaPresence(data, present);
     await native()
       .allowMedia([...present])
       .catch(() => undefined);

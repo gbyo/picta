@@ -91,6 +91,9 @@ func (p *Presentation) Prepare(displayID string) (DisplayInfo, error) {
 	// Wails gives every Linux window the application menu bar unless told
 	// otherwise. The audience must never see it.
 	window.SetMenu(nil)
+	// Player intros and lineup openers have sound, and the output never gets
+	// a click: WebKitGTK would otherwise refuse to start them (Linux only).
+	application.InvokeSync(func() { allowAudiblePlayback(window, true) })
 	if err := p.platform.place(window, target); err != nil {
 		window.Close()
 		return DisplayInfo{}, err

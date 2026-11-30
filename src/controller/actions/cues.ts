@@ -20,6 +20,7 @@ import { rt } from '../runtime.js';
 import { cueTargetFor, programScreen, teamOf } from '../state/derive.js';
 import { getState, setState } from '../state/store.js';
 import { notify } from './notify.js';
+import { cueMediaPaths } from './lineup.js';
 
 export function playerLabel(player: Pick<Player, 'number' | 'name'>): string {
   return `${player.number ? `#${player.number} ` : ''}${player.name}`;
@@ -57,7 +58,14 @@ async function present(player: Player, mode: PlayerCueMode) {
     team,
     state.doc.show.data.event,
     { mode, target },
-    { play: (cue) => output.playCue(cue, { kind: 'single-player', label: playerLabel(player) }) },
+    {
+      play: async (cue) => {
+        await rt()
+          .platform.files.allowMedia(cueMediaPaths([cue]))
+          .catch(() => undefined);
+        return output.playCue(cue, { kind: 'single-player', label: playerLabel(player) });
+      },
+    },
   );
 }
 
@@ -85,6 +93,9 @@ export async function playGroupInOrder(
     return;
   }
   setState({ manual: null });
+  await rt()
+    .platform.files.allowMedia(cueMediaPaths(cues))
+    .catch(() => undefined);
   const outcomes = await rt().output.playCues(cues, { kind: 'ordered-group', label: group.name });
   const failed = outcomes.filter((outcome) => outcome === 'failed').length;
   if (failed > 0)

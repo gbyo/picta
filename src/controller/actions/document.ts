@@ -27,6 +27,7 @@ import {
 } from '@app/document-lifecycle.js';
 import { hasUnsavedWork, type RecoverySnapshot } from '@app/recovery.js';
 import { runSaveTransaction } from '@app/save-transaction.js';
+import { teamMediaRefs } from '@core/teams.js';
 import { rt } from '../runtime.js';
 import { ask, type NewTeamDetails } from '../state/dialogs.js';
 import {
@@ -75,11 +76,7 @@ function adopt(doc: DocumentState): void {
   // media. Opening a show grants this too; recovery and New must as well.
   const paths = [
     ...(data.media.data?.items ?? []).filter((item) => !item.missing).map((item) => item.path),
-    ...(team?.players ?? []).flatMap((player) =>
-      [player.media.photo, player.media.introVideo]
-        .filter((ref) => ref !== undefined && !ref.missing)
-        .map((ref) => ref!.path),
-    ),
+    ...(team ? teamMediaRefs(team) : []).filter((ref) => !ref.missing).map((ref) => ref.path),
   ];
   if (paths.length > 0)
     void rt()

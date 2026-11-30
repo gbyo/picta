@@ -125,6 +125,7 @@ export interface TestPlatform extends Platform {
     chooseFolder: ReturnType<typeof vi.fn>;
     pathsExist: ReturnType<typeof vi.fn>;
     quit: ReturnType<typeof vi.fn>;
+    chooseMedia: ReturnType<typeof vi.fn>;
   };
   emitMenu(id: string): void;
   emitPresentationKey(key: string): void;
@@ -163,6 +164,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     chooseFolder: vi.fn(async () => null as string | null),
     pathsExist: vi.fn(async (paths: string[]) => paths.map(() => true)),
     quit: vi.fn(async () => undefined),
+    chooseMedia: vi.fn(async () => [] as string[]),
   };
   const platform: TestPlatform = {
     native: true,
@@ -193,7 +195,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
       saveTeam: async () => ({ ok: true }),
     },
     dialogs: {
-      chooseMedia: async () => [],
+      chooseMedia: mocks.chooseMedia,
       chooseFolder: mocks.chooseFolder,
       chooseShowToOpen: async () => null,
       chooseShowToSave: mocks.chooseShowToSave,

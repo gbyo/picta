@@ -397,3 +397,68 @@ describe('lineup cues', () => {
     expect(cues().at(-1)!.cue).toMatchObject({ playerId: '3' });
   });
 });
+
+describe('cue sources', () => {
+  it('fails a video cue the host has not granted instead of waiting forever', async () => {
+    const controller = new OutputController(handlers(), bus, (path) =>
+      path === '/granted.mp4' ? 'http://127.0.0.1:1/granted' : '',
+    );
+    await controller.init();
+    await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
+    const outcome = await controller.playCue(
+      { type: 'video', target: 'program', path: '/not-granted.mp4' },
+      { kind: 'single-media', label: 'x' },
+    );
+    expect(outcome).toBe('failed');
+  });
+});
+
+describe('cue sequences and the rotation', () => {
+  const card = (id: string): Cue => ({
+    type: 'player-card',
+    playerId: id,
+    target: 'program',
+    holdMs: 1000,
+    number: id,
+    name: `Player ${id}`,
+    position: '',
+    stats: [],
+  });
+  const count = (name: string) =>
+    mocks.emitTo.mock.calls.filter(([, event]) => event === name).length;
+
+  it('does not resume the rotation between cues, only after the sequence', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
+    const shown = backgroundRequest();
+    send(EVENT_RESULT, { token: shown.token, ok: true, sessionToken: shown.sessionToken });
+    const before = count(EVENT_BACKGROUND);
+    const pending = controller.playCues([card('1'), card('2')], {
+      kind: 'ordered-group',
+      label: 'Starting lineup',
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(count(EVENT_BACKGROUND)).toBe(before);
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    expect(count(EVENT_BACKGROUND)).toBe(before + 1);
+  });
+
+  it('a late background result never cancels a cue hold or advances under a cue', async () => {
+    const state = handlers();
+    const controller = new OutputController(state, bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
+    const background = backgroundRequest();
+    const pending = controller.playCue(card('1'), { kind: 'single-player', label: '#1' });
+    await vi.advanceTimersByTimeAsync(0);
+    send(EVENT_RESULT, {
+      token: background.token,
+      ok: true,
+      sessionToken: background.sessionToken,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(pending).resolves.toBe('played');
+  });
+});

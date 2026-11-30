@@ -134,6 +134,12 @@ export interface PictaState {
   activitySeen: number;
   /** Game correction mode: score and stat presses remove instead of add. */
   correcting: boolean;
+  /** The starting lineup runner is on air. */
+  lineupRunning: boolean;
+  /** Operator titles of the running lineup's steps, in order. */
+  lineupTitles: string[];
+  /** Lineup steps move on by themselves (cards after their hold, videos when they end). */
+  lineupAutoAdvance: boolean;
   theme: 'dark' | 'light';
 
   activity: ActivityEntry[];
@@ -200,6 +206,9 @@ export function initialState(): PictaState {
     readinessOpen: false,
     activitySeen: 0,
     correcting: false,
+    lineupRunning: false,
+    lineupTitles: [],
+    lineupAutoAdvance: true,
     theme: 'dark',
     activity: [],
     update: null,

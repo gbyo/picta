@@ -36,7 +36,7 @@ const probePage = `<!doctype html><meta charset="utf-8"><body style="background:
 const params = new URLSearchParams(location.search);
 const report = (o) => fetch('/report', { method: 'POST', body: JSON.stringify(o) });
 const video = document.createElement('video');
-video.muted = true;
+video.muted = params.get('muted') !== '0';
 video.preload = 'auto';
 const timer = setTimeout(() => report({ ok: false, stage: 'timeout', readyState: video.readyState, error: video.error && video.error.code }), 20000);
 const fail = (stage, detail) => { clearTimeout(timer); report({ ok: false, stage, detail: String(detail) }); };
@@ -88,6 +88,7 @@ func TestMain(m *testing.M) {
 				"index.html":   {Data: []byte("<!doctype html><title>ok</title>")},
 				"probe.html":   {Data: []byte(probePage)},
 				"image.html":   {Data: []byte(imagePage)},
+				"blank.html":   {Data: []byte("<!doctype html><title>blank</title>")},
 				"present.html": {Data: []byte("<!doctype html><body style='background:#000'>")},
 			}),
 			Middleware: integrationMiddleware,
@@ -133,17 +134,19 @@ func awaitReport(t *testing.T) map[string]any {
 	}
 }
 
-func probe(t *testing.T, page, path string) map[string]any {
+func probe(t *testing.T, page, path string, query ...string) map[string]any {
 	t.Helper()
 	urls, err := integrationMedia.Allow([]string{path})
 	if err != nil {
 		t.Fatal(err)
 	}
 	window := application.Get().Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "probe", Width: 640, Height: 360,
-		URL: "/" + page + "?src=" + urls[path],
+		Title: "probe", Width: 640, Height: 360, URL: "/blank.html",
 	})
 	defer window.Close()
+	// As the presentation window does: allow audible autoplay, then load.
+	application.InvokeSync(func() { allowAudiblePlayback(window, false) })
+	window.SetURL("/" + page + "?src=" + urls[path] + strings.Join(query, ""))
 	return awaitReport(t)
 }
 
@@ -168,6 +171,20 @@ func TestIntegrationVideoPlaysAndSeeks(t *testing.T) {
 		rangeMu.Unlock()
 		// Small clips are fetched whole; Range semantics are unit tested.
 		t.Logf("%s: %d Range requests", path, ranged)
+	}
+}
+
+// Player intro videos play with sound. A webview autoplay policy or a broken
+// audio sink would make them fail where the muted rotation works.
+func TestIntegrationVideoPlaysWithSound(t *testing.T) {
+	paths := strings.Fields(os.Getenv("PICTA_TEST_VIDEOS"))
+	if len(paths) == 0 {
+		t.Skip("PICTA_TEST_VIDEOS not set")
+	}
+	report := probe(t, "probe.html", paths[0], "&muted=0")
+	t.Logf("%s unmuted: %v", paths[0], report)
+	if report["ok"] != true {
+		t.Errorf("%s did not play with sound: %v", paths[0], report)
 	}
 }
 

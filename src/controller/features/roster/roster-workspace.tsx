@@ -7,6 +7,7 @@ import {
   FolderOpen,
   FolderSearch,
   ListOrdered,
+  Play,
   Save,
   Users,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import { createNewTeam, openTeam, reveal, saveTeam } from '@/actions/document';
 import { locateMissingTeamMedia, renameTeam, setTeamColor } from '@/actions/team';
 import { PlayersPane } from './players-pane';
 import { GroupsPane } from './groups-pane';
+import { LineupPane } from './lineup-pane';
 import { PasteRosterDialog } from './paste-roster-dialog';
 
 function TeamName({ name }: { name: string }) {
@@ -130,7 +132,7 @@ function TeamMenu() {
 export function RosterWorkspace() {
   const team = useTeam();
   const definition = useDefinition();
-  const [tab, setTab] = useState<'players' | 'groups' | 'stats'>('players');
+  const [tab, setTab] = useState<'players' | 'lineup' | 'groups'>('players');
   const [pasting, setPasting] = useState(false);
 
   if (!team || !definition)
@@ -202,6 +204,11 @@ export function RosterWorkspace() {
             <Users />
             Players
           </TabsTrigger>
+          <TabsTrigger value="lineup">
+            <Play />
+            Starting lineup
+            <span className="text-fg-faint tabular">{team.introOrder.length}</span>
+          </TabsTrigger>
           <TabsTrigger value="groups">
             <ListOrdered />
             Groups
@@ -210,6 +217,9 @@ export function RosterWorkspace() {
         </TabsList>
         <TabsContent value="players" className="min-h-0">
           <PlayersPane />
+        </TabsContent>
+        <TabsContent value="lineup" className="min-h-0">
+          <LineupPane />
         </TabsContent>
         <TabsContent value="groups" className="min-h-0">
           <GroupsPane />

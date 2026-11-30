@@ -1,6 +1,6 @@
 # Wails rebuild: what is done and what is left
 
-Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4, 5, 6 and 7 are done; Phase 3 has the open items below; Phases 8 to 10 are in progress.
+Branch `gibby/wails-rebuild-ec3ff4` (PR gbyo/picta#18). Status as of 2026-11-30. Phases 1, 2, 4 to 8 are done; Phase 3 has the open items below; Phases 9 and 10 are in progress.
 
 ## Done
 
@@ -72,9 +72,23 @@ The Phase 7 screen fitted 1280x720 but read as a component dashboard. Reworked b
 - Production is "▶ Run starting lineup" and a calm roster; Card/Intro appear on the selected, hovered or focused row only.
 - The Game workspace is capped at 1360 px wide so wide windows keep one composition.
 
-## Phases 8 to 10 (in progress)
+## Phase 8: starting lineup production (done)
 
-8 starting lineup editor and runner, 9 Team / Media / Layouts / New Game, 10 polish and QA.
+- `core/lineup-run.ts`: the lineup is opener, the starters in `introOrder`, closer. A starter with a usable intro video gets a video cue carrying their player card as `fallback`; without one they get the card. Missing opener/closer files are left out. Defaults: volleyball 6, basketball 5.
+- Team → Starting lineup tab (`features/roster/lineup-pane.tsx`): intro order with drag handles (dnd-kit, so also Space/arrows/Space on the handle), Move earlier/later and Remove buttons, video status per starter (ready / no video · card / missing · card), opener and closer pickers, roster with Add, Preview lineup (the exact sequence), Run lineup.
+- Runner (`features/game/lineup-runner.tsx`): replaces the Game workspace while on air: STARTING LINEUP n OF m, current step and its kind and time, previous and next names, Previous / End / Next (Finish on the last), a step strip and an Auto-advance switch. Esc ends it. The Program Dock shows the lineup cue with its position.
+- Cue queue (`core/cues.ts`): video→card fallback (one bad file never stops a lineup), hold mode for auto-advance off (cards stay up, ended videos hold their last frame until Next; switching auto-advance back on releases the held step), and `play()` now resolves only when the sequence really ends (it used to resolve as soon as Next or Previous was pressed).
+- Bugs found and fixed while testing this in the real window:
+  - Ending a cue early never asked the renderer to resume the sponsor rotation; it stalled.
+  - The rotation was resumed between cues of a sequence, so a background image could land in the cue panel, tear down the next intro video (shown as "could not play") and, because one function cleared both timers, cancel the next card's hold so the lineup stopped. The rotation now resumes only when the sequence ends, image results never touch the cue timer, and the rotation never advances under a cue.
+  - Team logo, opener and closer were never checked for existence or registered with the media server. `teamMediaRefs`/`withTeamMediaPresence` now cover every team file in show load, team open and document setup, and every cue registers its files before playing. A cue whose file the host has not granted now fails (so fallback/skip runs) instead of waiting forever.
+  - Linux: WebKitGTK's default autoplay policy is "allow without sound", so intro videos and lineup openers (which have sound) failed with NotAllowedError on the output. `native/webview_linux.go` answers each navigation of the output window with autoplay ALLOW (`webkit_policy_decision_use_with_policies`; the view's own policy is construct-only) and reloads the page once. `TestIntegrationVideoPlaysWithSound` covers it (passes in the container; failed before the fix).
+- QA: lineup verified end to end in the real Linux window under Xvfb with a null ALSA device (opener, intro videos with sound, card for a starter without video, card for a missing video, Previous/Next/End, auto-advance). Not verified: audible output on real hardware, real GPU decoding.
+- Open: the output player card wraps long names letter by letter in narrow panels (seen with the 50/50 Media + Score layout); to fix with the Phase 9 layout work.
+
+## Phases 9 and 10 (in progress)
+
+9 Team / Media / Layouts / New Game, 10 polish and QA.
 
 ## How to run the Linux checks
 
