@@ -2,20 +2,22 @@
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { isTauri } from '@tauri-apps/api/core';
+import { hostKind } from '@app/hosts/detect';
 import './styles/app.css';
 import { App } from './App';
 import { boot, install } from './boot';
-import { createTauriPlatform } from './platform/tauri';
 import { setState } from './state/store';
 import { storedTheme } from './actions/ui';
 import { notify } from './actions/notify';
 
 async function start(): Promise<void> {
-  const native = isTauri();
-  const platform = native
-    ? createTauriPlatform()
-    : (await import('./platform/demo')).createDemoPlatform();
+  const host = hostKind();
+  const platform =
+    host === 'wails'
+      ? (await import('./platform/wails')).createWailsPlatform()
+      : host === 'tauri'
+        ? (await import('./platform/tauri')).createTauriPlatform()
+        : (await import('./platform/demo')).createDemoPlatform();
   install(platform);
   setState({ theme: storedTheme() });
   document.documentElement.dataset['theme'] = storedTheme();

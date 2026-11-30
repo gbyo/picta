@@ -160,6 +160,7 @@ export function createDemoPlatform(): Platform {
     native: false,
     pathStyle: async () => 'posix',
     assetUrl: (path) => artwork(path),
+    subscribeAssetUrls: () => () => undefined,
     createOutput: (handlers) =>
       new FakeOutput(handlers, { stageDelayMs: 280, autoAdvance: true, videoMs: 6000 }),
     displays: {

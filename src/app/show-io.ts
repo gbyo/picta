@@ -1,7 +1,6 @@
 /** Opening legacy and v3 shows; all successful saves write v3. */
 
-import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
-import { allowMedia, pathsExist, readDocument, writeDocument } from './ipc.js';
+import { native } from './native.js';
 import { parsePicta } from '../core/picta-file.js';
 import {
   migratePictaV1,
@@ -18,26 +17,23 @@ import type { PathStyle } from '../core/paths.js';
 export const SHOW_FILTER = { name: 'Picta Show', extensions: ['picta'] };
 
 export async function chooseShowToOpen(startDirectory: string | null): Promise<string | null> {
-  const selection = await openDialog({
-    multiple: false,
-    directory: false,
+  const selection = await native().openDialog({
     title: 'Open Show',
     filters: [SHOW_FILTER],
     ...(startDirectory ? { defaultPath: startDirectory } : {}),
   });
-  return typeof selection === 'string' ? selection : null;
+  return selection[0] ?? null;
 }
 
 export async function chooseShowToSave(
   startDirectory: string | null,
   suggestedName: string,
 ): Promise<string | null> {
-  const selection = await saveDialog({
+  return native().saveDialog({
     title: 'Save Show As',
     filters: [SHOW_FILTER],
     defaultPath: startDirectory ? `${startDirectory}/${suggestedName}` : suggestedName,
   });
-  return selection ?? null;
 }
 
 function pathsForMedia(resource: MediaResource): string[] {
@@ -59,12 +55,14 @@ async function refreshMedia(resource: MediaResource): Promise<MediaResource> {
   const paths = pathsForMedia(resource);
   let result: boolean[];
   try {
-    result = await pathsExist(paths);
+    result = await native().pathsExist(paths);
   } catch {
     result = paths.map(() => true);
   }
   const present = new Set(paths.filter((_, index) => result[index] === true));
-  await allowMedia([...present]).catch(() => undefined);
+  await native()
+    .allowMedia([...present])
+    .catch(() => undefined);
   return {
     ...resource,
     data: {
@@ -84,12 +82,14 @@ async function refreshTeam(
   const paths = pathsForTeam(resource.data);
   let result: boolean[];
   try {
-    result = await pathsExist(paths);
+    result = await native().pathsExist(paths);
   } catch {
     result = paths.map(() => true);
   }
   const present = new Set(paths.filter((_, index) => result[index] === true));
-  await allowMedia([...present]).catch(() => undefined);
+  await native()
+    .allowMedia([...present])
+    .catch(() => undefined);
   const data = {
     ...resource.data,
     players: resource.data.players.map((player) => {
@@ -150,7 +150,7 @@ export async function openShowDocument(
   style: PathStyle,
 ): Promise<ShowOpenResult> {
   try {
-    const text = await readDocument(filePath);
+    const text = await native().readDocument(filePath);
     let raw: unknown;
     try {
       raw = JSON.parse(text);
@@ -203,7 +203,7 @@ export async function saveShowDocument(
   style: PathStyle,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await writeDocument(filePath, serializePictaV3(data, filePath, style));
+    await native().writeDocument(filePath, serializePictaV3(data, filePath, style));
     return { ok: true };
   } catch (error) {
     return { ok: false, message: String(error) };

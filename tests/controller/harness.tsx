@@ -169,6 +169,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     mocks,
     pathStyle: async () => 'posix',
     assetUrl: (path) => `asset://${path}`,
+    subscribeAssetUrls: () => () => undefined,
     createOutput: (handlers) => {
       output = new FakeOutput(handlers, options.output ?? {});
       return output;

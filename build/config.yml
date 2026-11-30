@@ -1,0 +1,36 @@
+# `wails3 dev` reads this file (run it as `npm run dev:app`).
+#
+# It does three plain things: builds the Go binary, starts Vite, and runs the
+# binary with FRONTEND_DEVSERVER_URL pointing at Vite. Frontend edits are
+# served by Vite with hot reload and never rebuild Go; Go edits rebuild and
+# restart the app.
+version: '3'
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - src
+      - src-tauri
+      - tests
+      - dist
+      - bin
+      - docs
+      - tools
+    file:
+      - .DS_Store
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+    git_ignore: true
+  executes:
+    - cmd: go build -buildvcs=false -gcflags=all=-l -o bin/picta-dev .
+      type: blocking
+    - cmd: npx vite --port "$WAILS_VITE_PORT" --strictPort
+      type: background
+    - cmd: ./bin/picta-dev
+      type: primary
+      exit_policy: shutdown

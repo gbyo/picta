@@ -1,6 +1,6 @@
 /** Small, stable selectors shared by controller components. */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { MediaItem, Screen } from '@core/domain.js';
 import { findById } from '@core/monitors.js';
 import {
@@ -13,6 +13,7 @@ import {
   screenById,
 } from './state/derive';
 import { usePicta } from './state/store';
+import { rt } from './runtime';
 import type { ScreenRenderProps } from './components/picta/screen-render';
 
 export function useShowData() {
@@ -93,4 +94,17 @@ export function useProgramMediaItem(): MediaItem | null {
     if (live) return set.items.find((item) => item.id === itemId) ?? null;
     return set.items.find((item) => !item.missing) ?? set.items[0] ?? null;
   }, [set, live, itemId]);
+}
+
+/**
+ * The URL for a local media file, or undefined until the host has granted it.
+ * Re-renders when the grant arrives, so a thumbnail never sticks as broken.
+ */
+export function useAssetUrl(path: string | undefined): string | undefined {
+  const subscribe = useCallback(
+    (listener: () => void) => rt().platform.subscribeAssetUrls(listener),
+    [],
+  );
+  const url = useSyncExternalStore(subscribe, () => (path ? rt().platform.assetUrl(path) : ''));
+  return url || undefined;
 }

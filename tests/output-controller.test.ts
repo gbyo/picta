@@ -10,6 +10,7 @@ import {
   EVENT_RESULT,
   EVENT_PLAYBACK,
 } from '../src/app/events.js';
+import type { EventBus } from '../src/app/native.js';
 import {
   OutputController,
   READY_TIMEOUT_MS,
@@ -28,10 +29,13 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('@tauri-apps/api/core', () => ({
-  convertFileSrc: (path: string) => `asset://${path}`,
-}));
-vi.mock('@tauri-apps/api/event', () => ({ emitTo: mocks.emitTo, listen: mocks.listen }));
+/** The renderer channel, recorded the way the old targeted emits were. */
+const bus: EventBus = {
+  emit: (name, payload) => mocks.emitTo('presentation', name, payload),
+  listen: async <T>(name: string, handler: (payload: T) => void) =>
+    mocks.listen(name, (event) => handler(event.payload as T)),
+};
+const mediaUrl = (path: string) => `asset://${path}`;
 
 const settings = {
   intervalSeconds: 10,
@@ -113,7 +117,7 @@ afterEach(() => {
 
 describe('OutputController readiness and run boundaries', () => {
   it('starts only after the correlated presentation ready event', async () => {
-    const controller = new OutputController(handlers());
+    const controller = new OutputController(handlers(), bus, mediaUrl);
     await controller.init();
     const pending = controller.begin(defaultMediaSet('Empty'), settings);
     const request = readyRequest();
@@ -128,7 +132,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('fails a readiness timeout, ignores a late ready, and can retry', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     const first = controller.begin(defaultMediaSet('Empty'), settings);
     const oldRequest = readyRequest();
@@ -152,7 +156,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('keeps a failed renderer start inactive and closes its presentation path', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     mocks.emitTo.mockImplementation((_, event) =>
       event === EVENT_LAYOUT
@@ -171,7 +175,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('separates start-stop-start sessions and ignores stale playback tokens', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     await expect(beginReady(controller, mediaSet('video'))).resolves.toBe(true);
     const first = backgroundRequest();
@@ -204,7 +208,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('skips renderer media failures while retaining valid items', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     const set: MediaSet = {
       ...mediaSet('image'),
@@ -227,7 +231,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('stops when the presentation disappears during playback', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     await expect(beginReady(controller, mediaSet())).resolves.toBe(true);
     mocks.emitTo.mockImplementation((_, event) =>
@@ -241,7 +245,7 @@ describe('OutputController readiness and run boundaries', () => {
 
   it('cancels a cue and prevents its late completion from changing playback', async () => {
     const state = handlers();
-    const controller = new OutputController(state);
+    const controller = new OutputController(state, bus, mediaUrl);
     await controller.init();
     await expect(beginReady(controller)).resolves.toBe(true);
     const cue: Cue = {
@@ -262,7 +266,7 @@ describe('OutputController readiness and run boundaries', () => {
   });
 
   it('updates layout only while live and keeps output recoverable after a timeout', async () => {
-    const controller = new OutputController(handlers());
+    const controller = new OutputController(handlers(), bus, mediaUrl);
     await controller.init();
     controller.setLayout(HALF_HALF_LAYOUT);
     expect(mocks.emitTo.mock.calls.some(([, event]) => event === EVENT_LAYOUT)).toBe(false);

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Film, ImageOff, TriangleAlert } from 'lucide-react';
 import type { MediaItem } from '@core/domain.js';
 import { cn } from '@/lib/utils';
-import { rt } from '@/runtime';
+import { AssetImage, AssetVideo } from './asset';
 
 /**
  * A thumbnail straight from the local file. Videos show an early frame; a file
@@ -34,9 +34,8 @@ export function MediaThumb({
     );
   else if (item.type === 'image')
     body = (
-      <img
-        src={rt().platform.assetUrl(item.path)}
-        alt=""
+      <AssetImage
+        path={item.path}
         loading="lazy"
         decoding="async"
         draggable={false}
@@ -47,8 +46,9 @@ export function MediaThumb({
   else
     body = (
       <>
-        <video
-          src={`${rt().platform.assetUrl(item.path)}#t=0.5`}
+        <AssetVideo
+          path={item.path}
+          fragment="t=0.5"
           muted
           playsInline
           preload="metadata"

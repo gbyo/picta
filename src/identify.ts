@@ -1,9 +1,11 @@
 /**
  * The Identify Displays overlay. Reads its number from the query string and
- * does nothing else — no Tauri APIs, no permissions, no timers. The window is
- * destroyed from Rust after about two seconds.
+ * does nothing else — no native APIs, no permissions, no timers. The native
+ * side destroys the window after about two seconds.
  */
-const number = new URLSearchParams(window.location.search).get('n') ?? '?';
+const params = new URLSearchParams(window.location.search);
+const number = params.get('n') ?? '?';
+if (params.get('overlay') === '1') document.documentElement.classList.add('overlay');
 const element = document.getElementById('number');
 if (element) {
   element.textContent = number;

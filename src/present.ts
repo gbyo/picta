@@ -6,7 +6,8 @@
  * renders the display-ready commands it receives.
  */
 
-import { emit, listen } from '@tauri-apps/api/event';
+import type { EventBus } from './app/native.js';
+import { hostBus, hostKind } from './app/hosts/detect.js';
 import { renderScoreboard } from './app/scoreboard-ui.js';
 import {
   EVENT_BACKGROUND,
@@ -23,6 +24,8 @@ import {
   EVENT_LAYOUT_EDIT_END,
   EVENT_LAYOUT_EDIT_UPDATE,
   EVENT_PLAYBACK,
+  EVENT_PRESENT_CONCEAL,
+  EVENT_PRESENT_REVEAL,
   EVENT_READY,
   EVENT_READY_REQUEST,
   EVENT_RESULT,
@@ -196,7 +199,7 @@ function setScreen(message: ScreenMessage): void {
   const panelIds = message.screen.panels
     .filter((panel) => zones.get(panel.id)?.root.isConnected)
     .map((panel) => panel.id);
-  void emit(EVENT_SCREEN_READY, { sessionToken: message.sessionToken, panelIds });
+  void bus.emit(EVENT_SCREEN_READY, { sessionToken: message.sessionToken, panelIds });
 }
 
 function createNode(node: LayoutNode): HTMLElement {
@@ -331,7 +334,7 @@ function stopVideo(renderer: ZoneRenderer): void {
 }
 
 function sendResult(request: BackgroundMediaMessage, ok: boolean): void {
-  void emit(EVENT_RESULT, {
+  void bus.emit(EVENT_RESULT, {
     token: request.token,
     ok,
     ...(request.zoneId ? { zoneId: request.zoneId } : {}),
@@ -341,7 +344,7 @@ function sendResult(request: BackgroundMediaMessage, ok: boolean): void {
 }
 
 function sendPlayback(event: PlaybackEvent): void {
-  void emit(EVENT_PLAYBACK, event);
+  void bus.emit(EVENT_PLAYBACK, event);
 }
 
 function acceptRequest(request: BackgroundMediaMessage): boolean {
@@ -774,40 +777,52 @@ window.addEventListener('keydown', (event) => {
   const keys = ['ArrowLeft', 'ArrowRight', ' ', 'Escape'];
   if (!keys.includes(event.key)) return;
   event.preventDefault();
-  void emit(EVENT_KEY, { key: event.key });
+  void bus.emit(EVENT_KEY, { key: event.key });
 });
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
+/** The host's message channel to the controller. Inert until `main` connects it. */
+let bus: EventBus = { emit: async () => undefined, listen: async () => () => undefined };
+
 async function main(): Promise<void> {
-  await listen<ShowRequest>(EVENT_SHOW, (event) => queueMedia({ ...event.payload, type: 'image' }));
-  await listen<BackgroundMediaMessage>(EVENT_BACKGROUND, (event) => queueMedia(event.payload));
-  await listen<ClearMessage>(EVENT_CLEAR, (event) => clear(event.payload));
-  await listen<LayoutMessage>(EVENT_LAYOUT, (event) => setLayout(event.payload));
-  await listen<ScreenMessage>(EVENT_SCREEN, (event) => setScreen(event.payload));
-  await listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_BEGIN, (event) =>
-    renderEditPreview(event.payload),
+  const host = await hostBus();
+  if (!host) return;
+  bus = host;
+  // The Wails host reveals only after confirming placement; the Tauri host
+  // keeps the whole window hidden until then, so there is nothing to wait for.
+  const concealment = document.documentElement.classList;
+  if (hostKind() !== 'wails') concealment.remove('concealed');
+  await bus.listen(EVENT_PRESENT_REVEAL, () => concealment.remove('concealed'));
+  await bus.listen(EVENT_PRESENT_CONCEAL, () => concealment.add('concealed'));
+  await bus.listen<ShowRequest>(EVENT_SHOW, (payload) => queueMedia({ ...payload, type: 'image' }));
+  await bus.listen<BackgroundMediaMessage>(EVENT_BACKGROUND, (payload) => queueMedia(payload));
+  await bus.listen<ClearMessage>(EVENT_CLEAR, (payload) => clear(payload));
+  await bus.listen<LayoutMessage>(EVENT_LAYOUT, (payload) => setLayout(payload));
+  await bus.listen<ScreenMessage>(EVENT_SCREEN, (payload) => setScreen(payload));
+  await bus.listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_BEGIN, (payload) =>
+    renderEditPreview(payload),
   );
-  await listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_UPDATE, (event) =>
-    renderEditPreview(event.payload),
+  await bus.listen<LayoutEditPreviewMessage>(EVENT_LAYOUT_EDIT_UPDATE, (payload) =>
+    renderEditPreview(payload),
   );
-  await listen(EVENT_LAYOUT_EDIT_END, () => endEditPreview());
-  await listen<ThemeMessage>(EVENT_THEME, (event) => setTheme(event.payload));
-  await listen<BoardMessage>(EVENT_BOARD, (event) => {
-    const data = event.payload.data ?? legacyBoard(event.payload.rows ?? []);
+  await bus.listen(EVENT_LAYOUT_EDIT_END, () => endEditPreview());
+  await bus.listen<ThemeMessage>(EVENT_THEME, (payload) => setTheme(payload));
+  await bus.listen<BoardMessage>(EVENT_BOARD, (payload) => {
+    const data = payload.data ?? legacyBoard(payload.rows ?? []);
     const board = boardRenderer();
     if (board) renderBoard(board, data);
   });
-  await listen<ScoreMessage>(EVENT_SCORE, (event) => {
-    if (event.payload.sessionToken !== latestSessionToken) return;
+  await bus.listen<ScoreMessage>(EVENT_SCORE, (payload) => {
+    if (payload.sessionToken !== latestSessionToken) return;
     const renderer = scoreRenderer();
-    if (renderer) renderScore(renderer, event.payload.data);
+    if (renderer) renderScore(renderer, payload.data);
   });
-  await listen<CueMessage>(EVENT_CUE, (event) => renderCue(event.payload));
-  await listen<CueEndMessage>(EVENT_CUE_END, (event) => endCue(event.payload));
+  await bus.listen<CueMessage>(EVENT_CUE, (payload) => renderCue(payload));
+  await bus.listen<CueEndMessage>(EVENT_CUE_END, (payload) => endCue(payload));
   // Compatibility with the v1 controller while the app migrates old shows.
-  await listen<TakeoverRequest>(EVENT_TAKEOVER, (event) => {
-    const request = event.payload;
+  await bus.listen<TakeoverRequest>(EVENT_TAKEOVER, (payload) => {
+    const request = payload;
     renderCue({
       cue: {
         type: 'player-card',
@@ -821,17 +836,17 @@ async function main(): Promise<void> {
       },
     });
   });
-  await listen(EVENT_TAKEOVER_END, () =>
+  await bus.listen(EVENT_TAKEOVER_END, () =>
     endCue({ sessionToken: latestSessionToken, cueToken: latestCueToken }),
   );
-  await listen<ReadyRequest>(EVENT_READY_REQUEST, (event) => {
-    if (typeof event.payload?.token !== 'number') return;
-    void emit(EVENT_READY, { token: event.payload.token });
+  await bus.listen<ReadyRequest>(EVENT_READY_REQUEST, (payload) => {
+    if (typeof payload?.token !== 'number') return;
+    void bus.emit(EVENT_READY, { token: payload.token });
   });
   // Kept for the older Playback adapter. OutputController uses the correlated
   // request/response handshake above, so this uncorrelated startup notice can
   // never satisfy a later start by accident.
-  await emit(EVENT_READY, { token: 0 });
+  await bus.emit(EVENT_READY, { token: 0 });
 }
 
 void main();

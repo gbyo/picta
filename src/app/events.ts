@@ -29,6 +29,20 @@ export const EVENT_LAYOUT_EDIT_BEGIN = 'picta://present-layout-edit-begin';
 export const EVENT_LAYOUT_EDIT_UPDATE = 'picta://present-layout-edit-update';
 export const EVENT_LAYOUT_EDIT_END = 'picta://present-layout-edit-end';
 
+/*
+ * Sent by the native side (see native/*.go). The renderer starts concealed —
+ * solid black — and shows nothing until the host has confirmed the window is
+ * on the chosen display.
+ */
+export const EVENT_PRESENT_REVEAL = 'picta://present-reveal';
+export const EVENT_PRESENT_CONCEAL = 'picta://present-conceal';
+/** The output window left its display (unplugged, moved) and was closed. */
+export const EVENT_PRESENTATION_LOST = 'picta://presentation-lost';
+/** The operator asked to close the controller window. */
+export const EVENT_CLOSE_REQUESTED = 'picta://close-requested';
+/** Files dropped onto the controller window. Payload: string[]. */
+export const EVENT_FILES_DROPPED = 'picta://files-dropped';
+
 export interface ShowRequest {
   token: number;
   src: string;

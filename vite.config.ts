@@ -5,7 +5,10 @@ import { resolve } from 'node:path';
 
 const root = import.meta.dirname;
 
-// Tauri expects a fixed dev port and no clever host guessing.
+// `npm run dev` is the browser demo on 5173. `npm run dev:app` (wails3 dev)
+// picks the port and passes it in WAILS_VITE_PORT.
+const port = Number(process.env['WAILS_VITE_PORT']) || 5173;
+
 export default defineConfig({
   clearScreen: false,
   plugins: [react(), tailwindcss()],
@@ -17,12 +20,12 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port,
     strictPort: true,
   },
   envPrefix: ['VITE_', 'TAURI_'],
   build: {
-    // Matches the WebView2 / WKWebView / WebKitGTK baselines Tauri v2 supports.
+    // WebKitGTK 6 (Ubuntu 24.04), WKWebView and WebView2 all support ES2022.
     target: 'es2022',
     sourcemap: false,
     // One local bundle for a desktop app; there is no network to split it for.

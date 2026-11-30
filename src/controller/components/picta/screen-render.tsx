@@ -11,8 +11,8 @@ import type {
 import { safeAreaForRect } from '@core/layouts.js';
 import { renderScoreboard } from '@app/scoreboard-ui.js';
 import { cn } from '@/lib/utils';
-import { rt } from '@/runtime';
 import { CONTENT_META } from './content-meta';
+import { AssetImage, AssetVideo } from './asset';
 
 /**
  * The same score markup the audience display renders (see scoreboard-ui.ts),
@@ -89,14 +89,18 @@ function MediaView({ media }: { media: MediaPreview }) {
         Missing file
       </div>
     );
-  const src = rt().platform.assetUrl(item.path);
   const fit = media.sizing === 'fill' ? 'object-cover' : 'object-contain';
   return item.type === 'image' ? (
-    <img src={src} alt="" draggable={false} className={cn('absolute inset-0 size-full', fit)} />
+    <AssetImage
+      path={item.path}
+      draggable={false}
+      className={cn('absolute inset-0 size-full', fit)}
+    />
   ) : (
     <>
-      <video
-        src={`${src}#t=0.5`}
+      <AssetVideo
+        path={item.path}
+        fragment="t=0.5"
         muted
         playsInline
         preload="metadata"
@@ -116,11 +120,7 @@ function CueView({ cue, photoPath }: { cue: Cue; photoPath?: string | undefined 
       <div className="absolute inset-0 flex items-center gap-[4cqw] bg-[var(--cue-card,#101217)] p-[6cqmin] text-white">
         <div className="flex aspect-[3/4] h-[78%] items-center justify-center overflow-hidden rounded-[1cqmin] bg-white/10">
           {photoPath ? (
-            <img
-              src={rt().platform.assetUrl(photoPath)}
-              alt=""
-              className="size-full object-cover"
-            />
+            <AssetImage path={photoPath} className="size-full object-cover" />
           ) : (
             <UserRound className="size-1/2 text-white/40" />
           )}
@@ -146,17 +146,14 @@ function CueView({ cue, photoPath }: { cue: Cue; photoPath?: string | undefined 
     );
   if (cue.type === 'image')
     return (
-      <img
-        src={rt().platform.assetUrl(cue.path)}
-        alt=""
-        className="absolute inset-0 size-full bg-black object-contain"
-      />
+      <AssetImage path={cue.path} className="absolute inset-0 size-full bg-black object-contain" />
     );
   if (cue.type === 'video')
     return (
       <div className="absolute inset-0 bg-black">
-        <video
-          src={`${rt().platform.assetUrl(cue.path)}#t=0.5`}
+        <AssetVideo
+          path={cue.path}
+          fragment="t=0.5"
           muted
           preload="metadata"
           className="absolute inset-0 size-full object-contain"

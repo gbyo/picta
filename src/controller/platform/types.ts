@@ -1,11 +1,12 @@
 /**
  * The controller's whole view of the outside world.
  *
- * React components and application actions never import Tauri directly. They
- * talk to a Platform, which is the real Tauri bridge in the desktop app, a
- * scripted fake in tests, and a self-contained demo in a plain browser. This
- * keeps the native surface auditable in one place (see tauri.ts) and lets the
- * operator workflows be tested end to end without a window system.
+ * React components and application actions never import a native host
+ * directly. They talk to a Platform: the Wails host in the desktop app (see
+ * wails.ts and `@app/hosts/wails.ts`), a scripted fake in tests, and a
+ * self-contained demo in a plain browser. This keeps the native surface
+ * auditable in one place and lets the operator workflows be tested end to end
+ * without a window system.
  */
 
 import type { CueOutcome, CueQueueState } from '@core/cues.js';
@@ -90,11 +91,17 @@ export interface WindowGeometry {
 export type Unlisten = () => void;
 
 export interface Platform {
-  /** True inside the Tauri desktop shell. */
+  /** True inside a native desktop host. */
   readonly native: boolean;
   pathStyle(): Promise<PathStyle>;
-  /** Asset-protocol URL for a local file the controller may render. */
+  /**
+   * URL for a local media file the controller may render, or '' while the
+   * host has not granted it yet. Use `useAssetUrl` in components so they
+   * re-render once it exists.
+   */
   assetUrl(path: string): string;
+  /** Called whenever newly granted media URLs become available. */
+  subscribeAssetUrls(listener: () => void): Unlisten;
 
   createOutput(handlers: OutputHandlers): OutputPort;
 

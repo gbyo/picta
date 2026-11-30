@@ -28,6 +28,14 @@ body {
   cursor: none;
   user-select: none;
 }
+/*
+ * Until the host confirms the window is on the chosen display, the output is
+ * solid black whatever has loaded. Visibility, not display, so panels keep
+ * their size and media keeps loading underneath.
+ */
+html.concealed #output {
+  visibility: hidden;
+}
 
 .layout-root {
   position: absolute;
