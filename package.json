@@ -1,7 +1,7 @@
 {
   "name": "picta",
   "private": true,
-  "version": "4.1.0",
+  "version": "4.1.1",
   "description": "Show local media on a display you choose.",
   "license": "MIT",
   "type": "module",
