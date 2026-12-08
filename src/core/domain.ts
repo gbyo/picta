@@ -49,6 +49,8 @@ export interface Team {
   name: string;
   /** Up to six characters for tight score panels, e.g. "WILD". */
   shortName?: string;
+  /** The season this roster is for, e.g. "2025" or "2025–26". */
+  season?: string;
   sport: import('./sports.js').SportId;
   colors: TeamColors;
   logo?: MediaRef;

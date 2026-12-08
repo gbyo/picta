@@ -16,6 +16,7 @@ import { endCue } from './actions/cues';
 import { newGame, rally, undoScoreAction, undoLastStat } from './actions/match';
 import { openPalette, openShortcuts, setMode } from './actions/ui';
 import { newShow, openShow, saveShow } from './actions/document';
+import { openLauncher } from './actions/launcher';
 
 const isMac =
   typeof navigator !== 'undefined' &&
@@ -50,6 +51,7 @@ export const SHORTCUTS: ShortcutInfo[] = [
   { keys: [mod.replace('+', ''), 'N'], label: 'New show', group: 'Show' },
   { keys: [mod.replace('+', ''), '⇧', 'N'], label: 'New game (opponent and side)', group: 'Show' },
   { keys: [mod.replace('+', ''), 'O'], label: 'Open show', group: 'Show' },
+  { keys: [mod.replace('+', ''), '⇧', 'O'], label: 'Teams', group: 'Show' },
   { keys: [mod.replace('+', ''), 'S'], label: 'Save show', group: 'Show' },
 ];
 
@@ -83,7 +85,7 @@ export function handleGlobalKey(event: KeyboardEvent): void {
       openPalette(!state.paletteOpen);
       return;
     }
-    if (isTypingTarget(target) || anyDialogOpen()) return;
+    if (isTypingTarget(target) || anyDialogOpen() || state.launcherOpen) return;
     const modes = { '1': 'console', '2': 'media', '3': 'roster', '4': 'screens' } as const;
     if (key in modes) {
       event.preventDefault();
@@ -98,6 +100,9 @@ export function handleGlobalKey(event: KeyboardEvent): void {
       } else if (key === 'n') {
         event.preventDefault();
         void newShow();
+      } else if (key === 'o' && event.shiftKey) {
+        event.preventDefault();
+        openLauncher();
       } else if (key === 'o') {
         event.preventDefault();
         void openShow();
@@ -110,7 +115,14 @@ export function handleGlobalKey(event: KeyboardEvent): void {
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.repeat && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  if (isTypingTarget(target) || anyDialogOpen() || state.paletteOpen || state.shortcutsOpen) return;
+  if (
+    isTypingTarget(target) ||
+    anyDialogOpen() ||
+    state.paletteOpen ||
+    state.shortcutsOpen ||
+    state.launcherOpen
+  )
+    return;
   if (inOverlay(target)) return;
 
   const element = target instanceof Element ? target : null;

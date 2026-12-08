@@ -11,6 +11,7 @@ presentation preferences, not tonight's event counters or substitutions.
   "id": "team-wildcats",
   "name": "Ninety Six Wildcats",
   "shortName": "WILD",
+  "season": "2025",
   "sport": "volleyball",
   "colors": { "primary": "#004b32", "secondary": "#ffffff" },
   "logo": "Art/logo.png",
@@ -45,6 +46,7 @@ Required top-level fields are `version`, `id`, `name`, `sport`, `colors`,
 `players` and `groups`. `sport` is `volleyball` or `basketball`.
 
 Optional fields: `shortName` (at most 12 characters, for tight score panels),
+`season` (at most 20 characters, e.g. `"2025"` or `"2025–26"`),
 `logo` (an image), `introOrder` (player IDs in the order the starting lineup
 is introduced; each player at most once), and `opener` and `closer` (an image
 or video played before the first and after the last player of the intro).

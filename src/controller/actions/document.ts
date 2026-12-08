@@ -16,6 +16,7 @@ import { createScoreHistory, defaultScore } from '@core/score.js';
 import { defaultShowDocument } from '@core/show-file.js';
 import { emptyStatLog } from '@core/stat-log.js';
 import { createTeam } from '@core/teams.js';
+import { showFileNameFor } from '@core/team-creator.js';
 import {
   inlineMediaSession,
   OperationGeneration,
@@ -43,6 +44,7 @@ import { getState, setState, type DocumentState } from '../state/store.js';
 import { invalidatePreflight, stopOutput } from './output.js';
 import { notify } from './notify.js';
 import { clearRecovery } from './sync.js';
+import { rememberShow } from './library.js';
 
 const openOperations = new OperationGeneration();
 
@@ -101,8 +103,13 @@ export async function saveShow(asNew = false): Promise<boolean> {
   const state = getState();
   const style = state.pathStyle;
   const doc = state.doc;
-  const suggested = doc.show.filePath ? basename(doc.show.filePath, style) : 'Untitled.picta';
   const data = doc.show.data;
+  const teamName = teamOf(data)?.name;
+  const suggested = doc.show.filePath
+    ? basename(doc.show.filePath, style)
+    : teamName
+      ? showFileNameFor(teamName)
+      : 'Untitled.picta';
   const outcome = await runSaveTransaction(
     doc.show.filePath,
     asNew,
@@ -132,6 +139,7 @@ export async function saveShow(asNew = false): Promise<boolean> {
     },
   }));
   rememberDirectory(outcome.path);
+  rememberShow(outcome.path, data);
   notify.info(`Saved ${basename(outcome.path, style)}`);
   return true;
 }
@@ -287,6 +295,27 @@ export async function newShow(): Promise<void> {
   notify.info('New show');
 }
 
+/**
+ * Replace the document with a show built in memory (the Team Creator), after
+ * offering to save the current one. Resolves false when the operator cancels.
+ */
+export async function adoptNewShow(data: ShowDocument): Promise<boolean> {
+  const operation = openOperations.start();
+  if (!(await ensureSaved('creating a new team'))) return false;
+  if (!openOperations.isCurrent(operation)) return false;
+  await stopOutput();
+  adopt({
+    show: { filePath: null, data, dirty: true },
+    mediaFilePath: null,
+    mediaDirty: false,
+    teamFilePath: null,
+    teamDirty: false,
+  });
+  const team = data.team?.data;
+  setState({ statsGroupId: team ? (defaultLiveGroup(team)?.id ?? null) : null });
+  return true;
+}
+
 export async function openShow(path?: string): Promise<void> {
   const { platform } = rt();
   const outcome = await runLatestOpen(
@@ -319,6 +348,7 @@ export async function openShow(path?: string): Promise<void> {
   const result = outcome.value;
   const style = getState().pathStyle;
   rememberDirectory(result.filePath);
+  rememberShow(result.filePath, result.data, { opened: true });
   notify.info(`Opened ${basename(result.filePath, style)}`);
   if (result.migratedFromV1)
     notify.warning('This show was made by an older Picta. It will be upgraded when you save it.');

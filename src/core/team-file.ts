@@ -214,6 +214,9 @@ export function parseTeam(text: string): TeamParseResult {
   const shortName = raw['shortName'];
   if (shortName !== undefined && (typeof shortName !== 'string' || shortName.trim().length > 12))
     return fail('invalid-team', 'The team short name must be text of at most 12 characters.');
+  const season = raw['season'];
+  if (season !== undefined && (typeof season !== 'string' || season.trim().length > 20))
+    return fail('invalid-team', 'The team season must be text of at most 20 characters.');
   const logo = parseTeamMedia(raw['logo'], 'logo', 'image');
   if (typeof logo === 'string') return fail('invalid-team', logo);
   const opener = parseTeamMedia(raw['opener'], 'opener', 'image-or-video');
@@ -235,6 +238,7 @@ export function parseTeam(text: string): TeamParseResult {
     id: raw['id'],
     name: raw['name'].trim(),
     ...(typeof shortName === 'string' && shortName.trim() ? { shortName: shortName.trim() } : {}),
+    ...(typeof season === 'string' && season.trim() ? { season: season.trim() } : {}),
     // A legacy team keeps a placeholder supported id; `legacy` is authoritative.
     sport: legacy ? 'volleyball' : (sport as SportId),
     colors: { primary: raw['colors']['primary'], secondary: raw['colors']['secondary'] },
@@ -315,6 +319,7 @@ export function teamBody(
     id: team.id,
     name: team.name,
     ...optional('shortName', team.shortName),
+    ...optional('season', team.season),
     sport: team.sport,
     colors: { ...team.colors },
     ...optional('logo', stored(team.logo)),
