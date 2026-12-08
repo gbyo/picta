@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/source-sans-3';
 @import '../../scoreboard.css';
 
 /*
@@ -181,7 +181,7 @@
 
 @theme inline {
   --font-sans:
-    'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
+    'Source Sans 3 Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
     'Segoe UI', system-ui, Ubuntu, 'Helvetica Neue', Arial, sans-serif;
   --font-mono:
     ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
