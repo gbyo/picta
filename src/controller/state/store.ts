@@ -145,6 +145,10 @@ export interface PictaState {
   showSafeArea: boolean;
   fileDrag: { paths: string[] } | null;
   paletteOpen: boolean;
+  /** The team launcher covers the workspace. */
+  launcherOpen: boolean;
+  /** The Team Creator, shown over the launcher. */
+  creatorOpen: boolean;
   shortcutsOpen: boolean;
   /** The readiness popover; Go Live opens it when something blocks the start. */
   readinessOpen: boolean;
@@ -225,6 +229,8 @@ export function initialState(): PictaState {
     showSafeArea: false,
     fileDrag: null,
     paletteOpen: false,
+    launcherOpen: false,
+    creatorOpen: false,
     shortcutsOpen: false,
     readinessOpen: false,
     activitySeen: 0,

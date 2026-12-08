@@ -5,6 +5,9 @@ import {
   FolderOpen,
   FolderSearch,
   Keyboard,
+  CalendarPlus,
+  LayoutGrid,
+  UserPlus,
   Moon,
   RefreshCw,
   Save,
@@ -25,6 +28,7 @@ import { usePicta } from '@/state/store';
 import { anyDirty, dirtyNames, showTitle } from '@/state/derive';
 import { newShow, openShow, reveal, saveShow } from '@/actions/document';
 import { openPalette, openShortcuts, setMode, setTheme } from '@/actions/ui';
+import { openLauncher, openTeamCreator, startNewSeason } from '@/actions/launcher';
 import { checkForUpdates } from '@/boot';
 import { mod } from '@/shortcuts';
 import { DisplayPicker } from './display-picker';
@@ -38,6 +42,7 @@ function ShowMenu() {
   const dirty = usePicta((state) => anyDirty(state.doc));
   const unsaved = usePicta((state) => dirtyNames(state.doc, state.pathStyle).join(', '));
   const hasPath = usePicta((state) => state.doc.show.filePath !== null);
+  const hasTeam = usePicta((state) => state.doc.show.data.team?.data !== undefined);
   const theme = usePicta((state) => state.theme);
   return (
     <DropdownMenu>
@@ -57,6 +62,20 @@ function ShowMenu() {
         <ChevronDown className="size-3 text-fg-faint" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-60" align="start">
+        <DropdownMenuItem onClick={() => openLauncher()}>
+          <LayoutGrid />
+          Teams…
+          <DropdownMenuShortcut>⇧{mod}O</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openTeamCreator()}>
+          <UserPlus />
+          New Team…
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!hasTeam} onClick={() => void startNewSeason()}>
+          <CalendarPlus />
+          New Season…
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void newShow()}>
           <FilePlus2 />
           New Show
@@ -148,13 +167,34 @@ function Mark() {
   );
 }
 
+/** The Picta mark doubles as the way back to the team launcher. */
+function TeamsButton() {
+  const off = usePicta((state) => state.output.phase === 'off');
+  return (
+    <Hint
+      label={off ? 'Teams' : 'Stop output to switch teams'}
+      {...(off ? { keys: ['⇧', mod.replace('+', ''), 'O'] } : {})}
+      side="bottom"
+    >
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        aria-label="Teams"
+        disabled={!off}
+        onClick={() => openLauncher()}
+        className="text-fg-muted"
+      >
+        <Mark />
+      </Button>
+    </Hint>
+  );
+}
+
 export function TopBar() {
   return (
     <header className="relative z-20 flex h-11 shrink-0 items-center gap-3 border-b border-line bg-surface pl-3 pr-2">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="text-fg-muted">
-          <Mark />
-        </span>
+        <TeamsButton />
         <ShowMenu />
       </div>
       <ModeSwitcher />

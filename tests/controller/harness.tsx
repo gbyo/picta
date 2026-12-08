@@ -302,6 +302,7 @@ export async function startApp(
     watchDisplays: false,
     checkUpdates: false,
     restoreSession: options.recovery !== undefined,
+    showLauncher: false,
   });
   if (options.selectTv !== false) setState({ selectedDisplayId: TV.id });
   return { platform, dispose };

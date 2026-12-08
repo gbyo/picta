@@ -8,6 +8,8 @@ import {
   Hand,
   IdCard,
   Image,
+  CalendarPlus,
+  LayoutGrid,
   LayoutTemplate,
   Play,
   Plus,
@@ -18,6 +20,7 @@ import {
   Swords,
   Trophy,
   Undo2,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import {
@@ -43,6 +46,7 @@ import {
   selectScreen,
 } from '@/actions/output';
 import { newShow, openShow, saveShow } from '@/actions/document';
+import { openLauncher, openTeamCreator, startNewSeason } from '@/actions/launcher';
 import { chooseAndAddMedia } from '@/actions/media';
 import { endSet, newGame, rally, undoScoreAction, scoreAction } from '@/actions/match';
 import {
@@ -253,6 +257,33 @@ export function CommandPalette() {
             ))}
           </CommandGroup>
           <CommandGroup heading="Show">
+            <Item
+              value="teams launcher switch team"
+              onSelect={openLauncher}
+              icon={<LayoutGrid />}
+              keys={[mod.replace('+', ''), '⇧', 'O']}
+              disabled={phase !== 'off'}
+            >
+              Teams…
+            </Item>
+            <Item
+              value="new team creator"
+              onSelect={openTeamCreator}
+              icon={<UserPlus />}
+              disabled={phase !== 'off'}
+            >
+              New Team…
+            </Item>
+            {team && (
+              <Item
+                value="new season next year"
+                onSelect={() => void startNewSeason()}
+                icon={<CalendarPlus />}
+                disabled={phase !== 'off'}
+              >
+                New Season…
+              </Item>
+            )}
             <Item value="new show" onSelect={() => void newShow()} icon={<FilePlus2 />}>
               New Show
             </Item>

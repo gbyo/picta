@@ -9,6 +9,8 @@ import type { MediaItem, ShowDocument, Team } from '@core/domain.js';
 import { defaultShowDocument } from '@core/show-file.js';
 import { defaultVolleyballScore } from '@core/score.js';
 import { emptyPrefs, type Prefs } from '@app/prefs.js';
+import { entryFromShow, type LibraryEntry } from '@core/library.js';
+import { showFileNameFor } from '@core/team-creator.js';
 import { FakeOutput } from './fake-output';
 import type { Platform } from './types';
 import { setState } from '../state/store';
@@ -164,9 +166,68 @@ function demoShow(): ShowDocument {
   };
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Teams the browser preview's launcher starts with. */
+function demoLibrary(show: ShowDocument, now: number): LibraryEntry[] {
+  const card = (entry: Partial<LibraryEntry> & Pick<LibraryEntry, 'path' | 'name'>) => ({
+    sport: 'volleyball' as const,
+    colors: { primary: '#374151', secondary: '#ffffff' },
+    players: 12,
+    media: 6,
+    pinned: false,
+    addedAt: now - 60 * DAY,
+    lastOpenedAt: null,
+    ...entry,
+  });
+  return [
+    {
+      ...entryFromShow('/Demo/Teams/Ninety Six Wildcats.picta', show, 'posix', now - 90 * DAY),
+      season: '2026',
+      pinned: true,
+      lastOpenedAt: now - 2 * 60 * 60 * 1000,
+    },
+    card({
+      path: '/Demo/Teams/Wildcats Boys Basketball.picta',
+      name: 'Wildcats Boys Basketball',
+      shortName: 'WILD',
+      sport: 'basketball',
+      colors: { primary: '#1b4b36', secondary: '#f2b705' },
+      season: '2026–27',
+      players: 14,
+      media: 9,
+      lastOpenedAt: now - 1 * DAY,
+    }),
+    card({
+      path: '/Demo/Teams/JV Volleyball.picta',
+      name: 'JV Volleyball',
+      shortName: 'JV',
+      colors: { primary: '#14294d', secondary: '#f2b705' },
+      season: '2026',
+      players: 15,
+      media: 4,
+      lastOpenedAt: now - 5 * DAY,
+    }),
+    card({
+      path: '/Demo/Teams/Lady Wildcats Basketball.picta',
+      name: 'Lady Wildcats Basketball',
+      shortName: 'LWC',
+      sport: 'basketball',
+      colors: { primary: '#9a1b2f', secondary: '#ffffff' },
+      players: 11,
+      season: '2025–26',
+      media: 7,
+      media2: 3,
+      lastOpenedAt: now - 20 * DAY,
+    }),
+  ];
+}
+
 export function createDemoPlatform(): Platform {
-  let prefs: Prefs = { ...emptyPrefs };
   const data = demoShow();
+  let prefs: Prefs = { ...emptyPrefs, library: demoLibrary(data, Date.now()) };
+  /** Shows "saved" in this preview, by path, so the launcher can reopen them. */
+  const saved = new Map<string, ShowDocument>([['/Demo/Teams/Ninety Six Wildcats.picta', data]]);
   const doc = documentFor(data);
   setState({
     doc,
@@ -241,8 +302,23 @@ export function createDemoPlatform(): Platform {
       pathsExist: async (paths) => paths.map(() => true),
       reveal: unavailable,
       startupFile: async () => null,
-      openShow: async () => ({ ok: false, message: 'Opening files needs the desktop app.' }),
-      saveShow: async () => ({ ok: false, message: 'Saving needs the desktop app.' }),
+      openShow: async (path) => {
+        const show = saved.get(path);
+        return show
+          ? {
+              ok: true,
+              filePath: path,
+              data: show,
+              missingCount: 0,
+              missingResources: [],
+              migratedFromV1: false,
+            }
+          : { ok: false, message: 'Opening files needs the desktop app.' };
+      },
+      saveShow: async (path, show) => {
+        saved.set(path, show);
+        return { ok: true };
+      },
       openMediaSet: async () => ({ ok: false, message: 'Opening files needs the desktop app.' }),
       saveMediaSet: async () => ({ ok: false, message: 'Saving needs the desktop app.' }),
       openTeam: async () => ({ ok: false, message: 'Opening files needs the desktop app.' }),
@@ -255,7 +331,8 @@ export function createDemoPlatform(): Platform {
       },
       chooseFolder: async () => null,
       chooseShowToOpen: async () => null,
-      chooseShowToSave: async () => null,
+      chooseShowToSave: async (_directory, name) =>
+        `/Demo/Teams/${name.endsWith('.picta') ? name : showFileNameFor(name)}`,
       chooseTeamToOpen: async () => null,
       chooseTeamToSave: async () => null,
       chooseMediaSetToOpen: async () => null,

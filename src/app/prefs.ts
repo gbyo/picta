@@ -11,6 +11,7 @@
 
 import { native } from './native.js';
 import type { DisplayHint } from '../core/monitors.js';
+import { parseLibrary, type LibraryEntry } from '../core/library.js';
 
 export interface Prefs {
   displayHint: DisplayHint | null;
@@ -20,6 +21,8 @@ export interface Prefs {
   updateChecks: boolean;
   lastUpdateCheck: number | null;
   dismissedVersion: string | null;
+  /** The launcher's teams: shows on this computer, newest first. */
+  library: LibraryEntry[];
 }
 
 export const emptyPrefs: Prefs = {
@@ -29,6 +32,7 @@ export const emptyPrefs: Prefs = {
   updateChecks: true,
   lastUpdateCheck: null,
   dismissedVersion: null,
+  library: [],
 };
 
 function isFiniteNumber(value: unknown): value is number {
@@ -78,6 +82,7 @@ export function parsePrefs(raw: unknown): Prefs {
     updateChecks: o['updateChecks'] !== false,
     lastUpdateCheck: isFiniteNumber(lastUpdateCheck) ? lastUpdateCheck : null,
     dismissedVersion: typeof dismissedVersion === 'string' ? dismissedVersion : null,
+    library: parseLibrary(o['library']),
   };
 }
 

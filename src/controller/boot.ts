@@ -40,6 +40,7 @@ import { addMediaPaths } from './actions/media.js';
 import { newGame } from './actions/match.js';
 import { endCue } from './actions/cues.js';
 import { setMode, openPalette } from './actions/ui.js';
+import { openLauncher, openTeamCreator, startNewSeason } from './actions/launcher.js';
 import { notify } from './actions/notify.js';
 import { startSync, windowTitle } from './actions/sync.js';
 
@@ -138,6 +139,15 @@ export function handleMenu(id: string): void {
       return;
     case 'open':
       void openShow();
+      return;
+    case 'launcher':
+      openLauncher();
+      return;
+    case 'team-creator':
+      openTeamCreator();
+      return;
+    case 'new-season':
+      void startNewSeason();
       return;
     case 'save':
       void saveShow();
@@ -247,6 +257,8 @@ export function handleFileDrag(event: FileDragEvent): void {
 export interface BootOptions {
   /** Ask about crash recovery and open a startup file. Off in some tests. */
   restoreSession?: boolean;
+  /** Show the team launcher when nothing else was opened at startup. */
+  showLauncher?: boolean;
   /** Poll the display topology. */
   watchDisplays?: boolean;
   checkUpdates?: boolean;
@@ -258,7 +270,12 @@ export function install(platform: Platform): void {
 }
 
 export async function boot(options: BootOptions = {}): Promise<() => void> {
-  const { restoreSession = true, watchDisplays = true, checkUpdates = true } = options;
+  const {
+    restoreSession = true,
+    showLauncher = true,
+    watchDisplays = true,
+    checkUpdates = true,
+  } = options;
   const { platform, output } = rt();
   const unlisteners: Unlisten[] = [];
   let disposed = false;
@@ -302,6 +319,8 @@ export async function boot(options: BootOptions = {}): Promise<() => void> {
     recovered = await offerRecovery().catch(() => false);
     const startup = await platform.files.startupFile().catch(() => null);
     if (startup && !recovered) await openShow(startup);
+    // Nothing to resume and nothing asked for: start at the team launcher.
+    if (showLauncher && !recovered && !startup) openLauncher();
   }
 
   const schedule = () => {

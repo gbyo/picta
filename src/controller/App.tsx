@@ -14,6 +14,7 @@ import { GameWorkspace } from './features/game/game-workspace';
 import { MediaWorkspace } from './features/media/media-workspace';
 import { RosterWorkspace } from './features/roster/roster-workspace';
 import { ScreensWorkspace } from './features/screens/screens-workspace';
+import { Launcher } from './features/launcher/launcher';
 
 function Workspace() {
   const mode = usePicta((state) => state.mode);
@@ -72,6 +73,7 @@ export function App() {
           <Workspace />
         </div>
       </div>
+      <Launcher />
       <DialogHost />
       <CommandPalette />
       <ShortcutsDialog />
