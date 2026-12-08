@@ -47,6 +47,7 @@ import type {
 import { layoutZones, zoneIdForRole } from '../core/layouts.js';
 import { CueQueue, type CueOutcome, type CueQueueState } from '../core/cues.js';
 import { MediaPlaybackMachine, type MediaPlaybackEvent } from '../core/media-playback.js';
+import { stepMediaIndex } from '../core/media.js';
 import { CROSSFADE_MS } from '../core/types.js';
 
 export const READY_TIMEOUT_MS = 5000;
@@ -189,6 +190,8 @@ export class OutputController {
   };
   #settings: OutputSettings | null = null;
   #cueToken = 1000000;
+  /** The newest cue the renderer was sent and has not been told to end. */
+  #cueOnAir: number | null = null;
   #pendingCueResolve: ((played: boolean) => void) | null = null;
   #cueTimer: number | null = null;
   #editing = false;
@@ -221,7 +224,12 @@ export class OutputController {
             `Skipped ${cue.type.replace('-', ' ')} because it could not play.`,
           );
         },
-        onFinished: () => this.#resumeBackground(),
+        onFinished: () => {
+          // The one end message of the sequence: cues in between replace each
+          // other on screen without a gap, so none is sent between them.
+          this.#endCueOnAir();
+          this.#resumeBackground();
+        },
         onFallback: (cue) => {
           const name = cue.type === 'video' ? (cue.label ?? 'A player') : 'A player';
           this.#handlers.onWarning(`${name}'s intro video could not play, so the card was shown.`);
@@ -405,6 +413,8 @@ export class OutputController {
     this.#editing = false;
     this.#cancelEditFrame();
     this.#cancelCuePresentation();
+    // The Clear below ends whatever was on air.
+    this.#cueOnAir = null;
     this.#clearTimer();
     this.#stopPools();
     this.#settings = null;
@@ -424,6 +434,7 @@ export class OutputController {
     this.#editing = false;
     this.#cancelEditFrame();
     this.#cancelCuePresentation();
+    this.#cueOnAir = null;
     this.#clearTimer();
     this.#stopPools();
     this.#settings = null;
@@ -735,6 +746,10 @@ export class OutputController {
       fadeMs: CROSSFADE_MS,
       // Media 2 is always silent; the program's sound is Media 1's.
       muted: pool.id === 2,
+      // A video that is the only playable item left would just start over.
+      ...(event.item.type === 'video' && this.#repeatsItself(pool, event.index)
+        ? { loop: true }
+        : {}),
     };
     const sessionToken = this.#sessionToken;
     void this.#bus.emit(EVENT_BACKGROUND, request).catch(() => {
@@ -751,6 +766,12 @@ export class OutputController {
         })
         .catch(() => undefined);
     }
+  }
+
+  /** True when the rotation's next item after `index` is `index` again. */
+  #repeatsItself(pool: PoolRotation, index: number): boolean {
+    const skip = pool.machine?.state.skip ?? new Set<string>();
+    return stepMediaIndex(pool.set.items, index, 1, skip) === index;
   }
 
   #onReady(token: number, ok: boolean, targetId?: string, sessionToken?: number): void {
@@ -900,18 +921,16 @@ export class OutputController {
         ? { photoSrc: this.#cuePhotos.get(cue.photo.path) ?? this.#mediaUrl(cue.photo.path) }
         : {}),
     };
+    // On air from the moment it is sent: a cancel while the message is still
+    // in flight must still end it.
+    this.#cueOnAir = token;
     const emitted = await this.#bus
       .emit(EVENT_CUE, message)
       .then(() => true)
       .catch(() => false);
     if (this.#cueToken !== token || !this.#cueQueue.active || !this.#active) return false;
     if (!emitted) {
-      void this.#bus
-        .emit(EVENT_CUE_END, {
-          sessionToken: this.#sessionToken,
-          cueToken: token,
-        })
-        .catch(() => undefined);
+      this.#endCueOnAir();
       this.#resumeBackground();
       return false;
     }
@@ -942,14 +961,9 @@ export class OutputController {
     }).finally(() => {
       if (this.#cueToken !== token) return;
       this.#pendingCueResolve = null;
-      void this.#bus
-        .emit(EVENT_CUE_END, {
-          sessionToken: this.#sessionToken,
-          cueToken: token,
-        })
-        .catch(() => undefined);
-      // The rotation resumes when the whole sequence ends (onFinished), not
-      // between cues: a background request landing in the cue's panel would
+      // No end message here. The cue stays up until the next one has a frame to
+      // replace it with (or the sequence ends, see onFinished), and the rotation
+      // resumes only then: a background request landing in the cue's panel would
       // tear down the next cue's video.
     });
   }
@@ -992,16 +1006,22 @@ export class OutputController {
   #cancelCuePresentation(): void {
     this.#clearCueTimer();
     this.#held = null;
-    const dismissedToken = this.#cueToken;
     this.#cueToken += 1;
     const resolve = this.#pendingCueResolve;
     this.#pendingCueResolve = null;
     if (resolve) resolve(false);
+    // Not ended on the renderer here: Next and Previous follow with the next
+    // cue, which replaces this one without a blank gap. A sequence that really
+    // ends reports it through onFinished.
+  }
+
+  /** Tell the renderer the sequence is over, so the last cue gives way. */
+  #endCueOnAir(): void {
+    const cueToken = this.#cueOnAir;
+    if (cueToken === null) return;
+    this.#cueOnAir = null;
     void this.#bus
-      .emit(EVENT_CUE_END, {
-        sessionToken: this.#sessionToken,
-        cueToken: dismissedToken,
-      })
+      .emit(EVENT_CUE_END, { sessionToken: this.#sessionToken, cueToken })
       .catch(() => undefined);
   }
 
@@ -1049,6 +1069,7 @@ export class OutputController {
     this.#editing = false;
     this.#cancelEditFrame();
     this.#cancelCuePresentation();
+    this.#cueOnAir = null;
     this.#clearTimer();
     this.#stopPools();
     this.#settings = null;

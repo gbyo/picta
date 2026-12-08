@@ -170,6 +170,11 @@ export interface BackgroundMediaMessage {
   transition: Transition;
   fadeMs: number;
   muted?: boolean;
+  /**
+   * A video the rotation would only start over (it is the one playable item
+   * left) loops in place, so the loop point never replaces the element.
+   */
+  loop?: boolean;
 }
 
 export interface CueMessage {

@@ -398,6 +398,118 @@ describe('lineup cues', () => {
   });
 });
 
+describe('seamless playback messages', () => {
+  const ended = (cueEnds: () => unknown[]) => cueEnds().length;
+  const cueEnds = () =>
+    mocks.emitTo.mock.calls
+      .filter(([, event]) => event === EVENT_CUE_END)
+      .map(([, , payload]) => payload as { cueToken: number });
+  const cueMessages = () =>
+    mocks.emitTo.mock.calls
+      .filter(([, event]) => event === EVENT_CUE)
+      .map(([, , payload]) => payload as { cue: Cue; token: number; sessionToken: number });
+  const lineupVideo = (id: string): Cue => ({
+    type: 'video',
+    target: 'program',
+    path: `/${id}.mp4`,
+    playerId: id,
+    label: `Player ${id}`,
+  });
+
+  it('asks the renderer to loop a video that is the only item in the rotation', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet('video'))).resolves.toBe(true);
+    expect(backgroundRequest()).toMatchObject({ loop: true });
+  });
+
+  it('does not loop a video that has other playable items after it', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    const set: MediaSet = {
+      ...mediaSet('video'),
+      items: [
+        { id: 'a', type: 'video', path: '/a.mp4' },
+        { id: 'b', type: 'image', path: '/b.png' },
+      ],
+    };
+    await expect(beginReady(controller, set)).resolves.toBe(true);
+    expect(backgroundRequest()).not.toHaveProperty('loop');
+  });
+
+  it('never loops an image', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller, mediaSet('image'))).resolves.toBe(true);
+    expect(backgroundRequest()).not.toHaveProperty('loop');
+  });
+
+  it('sends no cue end between auto-advancing videos, and one when the sequence ends', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller)).resolves.toBe(true);
+    const done = controller.playCues([lineupVideo('1'), lineupVideo('2')], {
+      kind: 'ordered-group',
+      label: 'Starting lineup',
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = cueMessages().at(-1)!;
+    send(EVENT_PLAYBACK, {
+      token: first.token,
+      event: 'ended',
+      ok: true,
+      sessionToken: first.sessionToken,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const second = cueMessages().at(-1)!;
+    expect(second.cue).toMatchObject({ playerId: '2' });
+    // The renderer swaps video 1 for video 2 itself; ending cue 1 would blank it.
+    expect(ended(cueEnds)).toBe(0);
+    send(EVENT_PLAYBACK, {
+      token: second.token,
+      event: 'ended',
+      ok: true,
+      sessionToken: second.sessionToken,
+    });
+    await expect(done).resolves.toEqual(['played', 'played']);
+    expect(cueEnds()).toEqual([expect.objectContaining({ cueToken: second.token })]);
+  });
+
+  it('sends no cue end for a manual Next, but ends the last cue when cancelled', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller)).resolves.toBe(true);
+    void controller.playCues(
+      [lineupVideo('1'), lineupVideo('2')],
+      { kind: 'ordered-group', label: 'Starting lineup' },
+      { hold: true },
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    controller.nextCue();
+    await vi.advanceTimersByTimeAsync(0);
+    const second = cueMessages().at(-1)!;
+    expect(second.cue).toMatchObject({ playerId: '2' });
+    expect(ended(cueEnds)).toBe(0);
+    controller.previousCue();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended(cueEnds)).toBe(0);
+    controller.cancelCue();
+    await vi.advanceTimersByTimeAsync(0);
+    const last = cueMessages().at(-1)!;
+    expect(cueEnds()).toEqual([expect.objectContaining({ cueToken: last.token })]);
+  });
+
+  it('ends a cancelled cue even when its message was still in flight', async () => {
+    const controller = new OutputController(handlers(), bus, mediaUrl);
+    await controller.init();
+    await expect(beginReady(controller)).resolves.toBe(true);
+    const pending = controller.playCue(lineupVideo('1'), { kind: 'single-media', label: 'x' });
+    controller.cancelCue();
+    await pending;
+    expect(ended(cueEnds)).toBe(1);
+  });
+});
+
 describe('cue sources', () => {
   it('fails a video cue the host has not granted instead of waiting forever', async () => {
     const controller = new OutputController(handlers(), bus, (path) =>
