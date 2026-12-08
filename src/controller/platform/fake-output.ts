@@ -11,7 +11,12 @@ import { CueQueue, type CueOutcome, type CueQueueState } from '@core/cues.js';
 import type { BoardData, Cue, MediaItem, MediaSet, ScoreState } from '@core/domain.js';
 import { mediaDurationSeconds } from '@core/media.js';
 import type { ThemeMessage } from '@app/events.js';
-import type { CueContext, OutputHandlers, OutputSettings } from '@app/output-controller.js';
+import type {
+  CueContext,
+  MediaPool,
+  OutputHandlers,
+  OutputSettings,
+} from '@app/output-controller.js';
 import type { BeginFailure, OutputPort } from './types.js';
 
 export interface FakeOutputOptions {
@@ -50,6 +55,12 @@ export class FakeOutput implements OutputPort {
   #queue: CueQueue;
   #session = 0;
   #hasMediaPanel = true;
+  /** Media 2: its own items, position and timer, played in a `media2` panel. */
+  #items2: MediaItem[] = [];
+  #set2: MediaSet | null = null;
+  #index2 = -1;
+  #timer2: ReturnType<typeof setTimeout> | null = null;
+  #hasMedia2Panel = false;
 
   constructor(handlers: OutputHandlers, options: FakeOutputOptions = {}) {
     this.#handlers = handlers;
@@ -93,6 +104,14 @@ export class FakeOutput implements OutputPort {
   }
   get currentItemId(): string | null {
     return this.#items[this.#index]?.id ?? null;
+  }
+  /** Media 2's item on air, for tests. */
+  get currentMedia2ItemId(): string | null {
+    return this.#items2[this.#index2]?.id ?? null;
+  }
+  /** Media 2's 1-based position, 0 when it is not playing. */
+  get media2Position(): number {
+    return this.#index2 + 1;
   }
 
   #record(method: string, ...args: unknown[]): void {
@@ -138,6 +157,12 @@ export class FakeOutput implements OutputPort {
     this.#hasMediaPanel = settings.screen
       ? settings.screen.panels.some((panel) => panel.content.kind === 'media')
       : true;
+    this.#set2 = settings.media2 ?? null;
+    this.#items2 = (settings.media2?.items ?? []).filter((item) => !item.missing);
+    this.#index2 = -1;
+    this.#hasMedia2Panel = Boolean(
+      settings.screen?.panels.some((panel) => panel.content.kind === 'media2'),
+    );
     this.#handlers.onStage?.('renderer');
     await this.#stage();
     if (session !== this.#session) return false;
@@ -148,8 +173,12 @@ export class FakeOutput implements OutputPort {
     if (session !== this.#session) return false;
     if (this.options.failWith === 'screen-not-ready') return this.#fail('screen-not-ready');
     this.#active = true;
+    const media2Plays = this.#items2.length > 0 && this.#hasMedia2Panel;
+    if (!media2Plays) this.#handlers.onMedia2Position?.(0, 0);
     if (this.#items.length === 0 || !this.#hasMediaPanel) {
       this.#handlers.onPosition(0, 0);
+      // Media 2 is the first pool with media, so it is the one Go Live waits on.
+      if (media2Plays) this.#show2(0);
       return true;
     }
     this.#handlers.onStage?.('initial-media');
@@ -160,6 +189,7 @@ export class FakeOutput implements OutputPort {
       return this.#fail('initial-content-not-ready');
     }
     this.#show(0);
+    if (media2Plays) this.#show2(0);
     return true;
   }
 
@@ -196,6 +226,38 @@ export class FakeOutput implements OutputPort {
     this.#timer = setTimeout(() => this.#step(1), ms);
   }
 
+  #clearTimer2(): void {
+    if (this.#timer2 !== null) clearTimeout(this.#timer2);
+    this.#timer2 = null;
+  }
+
+  /** A full-board cue covers Media 2 too; a program cue lands in the Media 1 panel. */
+  #media2Held(): boolean {
+    return this.#queue.active && this.#queue.state.current?.target === 'full-board';
+  }
+
+  #show2(index: number): void {
+    const item = this.#items2[index];
+    if (!item) return;
+    this.#index2 = index;
+    this.#handlers.onMedia2Position?.(index + 1, this.#items2.length, item);
+    this.#clearTimer2();
+    if (!this.options.autoAdvance || this.#media2Held()) return;
+    const ms =
+      item.type === 'video'
+        ? (this.options.videoMs ?? 8000)
+        : (this.options.imageMs ??
+          (this.#set2 ? mediaDurationSeconds(item, this.#set2) * 1000 : 10000));
+    this.#timer2 = setTimeout(() => this.#step2(1), ms);
+  }
+
+  #step2(direction: 1 | -1): void {
+    if (!this.#active || this.#items2.length === 0 || !this.#hasMedia2Panel) return;
+    if (this.#media2Held()) this.#queue.cancel();
+    const next = (this.#index2 + direction + this.#items2.length) % this.#items2.length;
+    this.#show2(next);
+  }
+
   #step(direction: 1 | -1): void {
     if (!this.#active || this.#items.length === 0 || !this.#hasMediaPanel) return;
     if (this.#queue.active) this.#queue.cancel();
@@ -210,8 +272,10 @@ export class FakeOutput implements OutputPort {
     this.#queue.cancel(false);
     this.#cancelCuePresentation();
     this.#clearTimer();
+    this.#clearTimer2();
     this.#active = false;
     this.#index = -1;
+    this.#index2 = -1;
     if (notify && wasActive) this.#handlers.onStopped(reason);
   }
 
@@ -221,6 +285,7 @@ export class FakeOutput implements OutputPort {
     this.#queue.cancel(false);
     this.#cancelCuePresentation();
     this.#clearTimer();
+    this.#clearTimer2();
     this.#active = false;
   }
 
@@ -238,6 +303,10 @@ export class FakeOutput implements OutputPort {
       this.#queue.cancel();
     if (!hadMedia && this.#hasMediaPanel && this.#items.length > 0)
       this.#show(Math.max(0, this.#index));
+    const hadMedia2 = this.#hasMedia2Panel;
+    this.#hasMedia2Panel = screen.panels.some((panel) => panel.content.kind === 'media2');
+    if (!this.#hasMedia2Panel) this.#clearTimer2();
+    else if (!hadMedia2 && this.#items2.length > 0) this.#show2(Math.max(0, this.#index2));
   }
 
   setBoard(data: BoardData): void {
@@ -249,16 +318,26 @@ export class FakeOutput implements OutputPort {
   setTheme(theme: ThemeMessage): void {
     this.#record('setTheme', theme);
   }
-  next(): void {
-    this.#record('next');
-    this.#step(1);
+  next(pool: MediaPool = 1): void {
+    this.#record('next', ...(pool === 2 ? [pool] : []));
+    if (pool === 2) this.#step2(1);
+    else this.#step(1);
   }
-  previous(): void {
-    this.#record('previous');
-    this.#step(-1);
+  previous(pool: MediaPool = 1): void {
+    this.#record('previous', ...(pool === 2 ? [pool] : []));
+    if (pool === 2) this.#step2(-1);
+    else this.#step(-1);
   }
-  jumpTo(itemId: string): void {
-    this.#record('jumpTo', itemId);
+  jumpTo(itemId: string, pool: MediaPool = 1): void {
+    this.#record('jumpTo', itemId, ...(pool === 2 ? [pool] : []));
+    if (pool === 2) {
+      if (!this.#active || !this.#hasMedia2Panel) return;
+      const index = this.#items2.findIndex((item) => item.id === itemId);
+      if (index < 0) return;
+      if (this.#media2Held()) this.#queue.cancel();
+      this.#show2(index);
+      return;
+    }
     if (!this.#active || !this.#hasMediaPanel) return;
     const index = this.#items.findIndex((item) => item.id === itemId);
     if (index < 0) return;
@@ -280,8 +359,16 @@ export class FakeOutput implements OutputPort {
     if (!this.#active) return [];
     this.#context = context;
     this.#clearTimer();
+    if (cues.some((cue) => cue.target === 'full-board')) this.#clearTimer2();
     const outcomes = await this.#queue.play(cues, { hold: options.hold ?? false });
     if (this.#active && !this.#queue.active && this.#index >= 0) this.#show(this.#index);
+    if (
+      this.#active &&
+      !this.#queue.active &&
+      this.#index2 >= 0 &&
+      cues.some((cue) => cue.target === 'full-board')
+    )
+      this.#show2(this.#index2);
     return outcomes;
   }
 

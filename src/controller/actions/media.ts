@@ -1,7 +1,9 @@
 /**
- * Building the media rotation. The rotation's structure is locked while ON
- * AIR: the live run plays a snapshot, so edits could not reach the audience and
- * would only make the controller disagree with the display.
+ * Building the media rotations. Every action works on the rotation the Media
+ * workspace is editing (`state.mediaPool`): Media 1 or Media 2. The structure
+ * is locked while ON AIR: the live run plays a snapshot, so edits could not
+ * reach the audience and would only make the controller disagree with the
+ * display.
  */
 
 import type { Cue, MediaItem, MediaSet } from '@core/domain.js';
@@ -13,9 +15,9 @@ import {
 } from '@core/media.js';
 import { basename, resolvePath } from '@core/paths.js';
 import { rt } from '../runtime.js';
-import { getState, setState } from '../state/store.js';
+import { getState, setState, type MediaPool } from '../state/store.js';
 import { cueTargetFor, programScreen } from '../state/derive.js';
-import { currentMediaSet, setMediaSet } from './edit.js';
+import { currentPoolSet, setPoolSet } from './edit.js';
 import { invalidatePreflight } from './output.js';
 import { notify } from './notify.js';
 
@@ -29,8 +31,23 @@ function guard(): boolean {
   return false;
 }
 
-function commit(set: MediaSet, changedPaths?: readonly string[]): void {
-  setMediaSet(set);
+/** The rotation the Media workspace is editing. */
+export function activePool(): MediaPool {
+  return getState().mediaPool;
+}
+
+/** Switch the Media workspace between Media 1 and Media 2. */
+export function setMediaPool(pool: MediaPool): void {
+  if (getState().mediaPool === pool) return;
+  setState({ mediaPool: pool, selectedMediaIds: [] });
+}
+
+function activeSet(pool: MediaPool = activePool()): MediaSet {
+  return currentPoolSet(pool);
+}
+
+function commit(set: MediaSet, changedPaths?: readonly string[], pool = activePool()): void {
+  setPoolSet(pool, set);
   invalidatePreflight(changedPaths);
 }
 
@@ -41,13 +58,15 @@ export async function addMediaPaths(paths: readonly string[]): Promise<void> {
     notify.warning('Picta plays PNG, JPEG, WebP, MP4 and WebM files.');
     return;
   }
-  const before = currentMediaSet();
+  // Dropped or chosen files go to the rotation the Media workspace shows.
+  const pool = activePool();
+  const before = activeSet(pool);
   const next = appendMedia(before, supported);
   const added = next.items.length - before.items.length;
   await rt()
     .platform.files.allowMedia(supported)
     .catch(() => undefined);
-  commit(next, supported);
+  commit(next, supported, pool);
   const skipped = paths.length - supported.length;
   const duplicates = supported.length - added;
   notify.info(
@@ -65,47 +84,55 @@ export async function chooseAndAddMedia(): Promise<void> {
 
 export function removeMedia(ids: readonly string[]): void {
   if (!guard() || ids.length === 0) return;
-  const before = currentMediaSet();
+  const pool = activePool();
+  const before = activeSet(pool);
   const remove = new Set(ids);
   const removed = before.items
     .map((item, index) => ({ item, index }))
     .filter(({ item }) => remove.has(item.id));
   if (removed.length === 0) return;
-  commit({ ...before, items: before.items.filter((item) => !remove.has(item.id)) });
+  commit(
+    { ...before, items: before.items.filter((item) => !remove.has(item.id)) },
+    undefined,
+    pool,
+  );
   setState((state) => ({
     selectedMediaIds: state.selectedMediaIds.filter((id) => !remove.has(id)),
   }));
   const count = removed.length;
-  notify.undoable(`Removed ${count} item${count === 1 ? '' : 's'} from the rotation`, {
-    // Put the removed items back where they were, keeping any later edits.
-    run: () => {
-      if (rotationLocked()) return;
-      const latest = currentMediaSet();
-      const present = new Set(latest.items.map((item) => item.id));
-      const items = latest.items.slice();
-      for (const { item, index } of removed) {
-        if (present.has(item.id)) continue;
-        items.splice(Math.min(index, items.length), 0, item);
-      }
-      commit({ ...latest, items });
+  notify.undoable(
+    `Removed ${count} item${count === 1 ? '' : 's'} from ${pool === 2 ? 'Media 2' : 'the rotation'}`,
+    {
+      // Put the removed items back where they were, keeping any later edits.
+      run: () => {
+        if (rotationLocked()) return;
+        const latest = activeSet(pool);
+        const present = new Set(latest.items.map((item) => item.id));
+        const items = latest.items.slice();
+        for (const { item, index } of removed) {
+          if (present.has(item.id)) continue;
+          items.splice(Math.min(index, items.length), 0, item);
+        }
+        commit({ ...latest, items }, undefined, pool);
+      },
     },
-  });
+  );
 }
 
 export function clearMedia(): void {
-  removeMedia(currentMediaSet().items.map((item) => item.id));
+  removeMedia(activeSet().items.map((item) => item.id));
 }
 
 export function moveMedia(from: number, to: number): void {
   if (!guard()) return;
-  const set = currentMediaSet();
+  const set = activeSet();
   if (from === to || from < 0 || to < 0 || from >= set.items.length || to >= set.items.length)
     return;
   commit({ ...set, items: moveMediaItem(set.items, from, to) });
 }
 
 export function moveMediaById(id: string, overId: string): void {
-  const items = currentMediaSet().items;
+  const items = activeSet().items;
   moveMedia(
     items.findIndex((item) => item.id === id),
     items.findIndex((item) => item.id === overId),
@@ -113,7 +140,7 @@ export function moveMediaById(id: string, overId: string): void {
 }
 
 export function nudgeMedia(id: string, delta: number): void {
-  const items = currentMediaSet().items;
+  const items = activeSet().items;
   const from = items.findIndex((item) => item.id === id);
   if (from < 0) return;
   moveMedia(from, Math.max(0, Math.min(items.length - 1, from + delta)));
@@ -121,7 +148,7 @@ export function nudgeMedia(id: string, delta: number): void {
 
 export function setItemDuration(id: string, seconds: number | null): void {
   if (!guard()) return;
-  const set = currentMediaSet();
+  const set = activeSet();
   commit({
     ...set,
     items: set.items.map((item) => {
@@ -139,7 +166,7 @@ export function setMediaDefaults(
   update: Partial<Pick<MediaSet, 'imageDurationSeconds' | 'transition' | 'imageSizing' | 'name'>>,
 ): void {
   if (!guard()) return;
-  const set = currentMediaSet();
+  const set = activeSet();
   const next = { ...set, ...update };
   if (
     next.imageDurationSeconds !== set.imageDurationSeconds &&
@@ -147,7 +174,7 @@ export function setMediaDefaults(
   )
     return;
   next.imageDurationSeconds = Math.min(86_400, Math.round(next.imageDurationSeconds));
-  setMediaSet(next);
+  setPoolSet(activePool(), next);
 }
 
 /** Relink missing files by looking for the same file names in one folder. */
@@ -156,7 +183,8 @@ export async function locateMissingMedia(): Promise<void> {
   const { platform } = rt();
   const state = getState();
   const style = state.pathStyle;
-  const set = currentMediaSet();
+  const pool = activePool();
+  const set = activeSet(pool);
   const missing = set.items.filter((item) => item.missing);
   if (missing.length === 0) return;
   const folder = await platform.dialogs.chooseFolder(
@@ -177,16 +205,20 @@ export async function locateMissingMedia(): Promise<void> {
     return;
   }
   await platform.files.allowMedia([...replacements.values()]).catch(() => undefined);
-  const latest = currentMediaSet();
-  commit({
-    ...latest,
-    items: latest.items.map((item) => {
-      const path = replacements.get(item.id);
-      if (!path) return item;
-      const { missing: _missing, ...rest } = item;
-      return { ...rest, path };
-    }),
-  });
+  const latest = activeSet(pool);
+  commit(
+    {
+      ...latest,
+      items: latest.items.map((item) => {
+        const path = replacements.get(item.id);
+        if (!path) return item;
+        const { missing: _missing, ...rest } = item;
+        return { ...rest, path };
+      }),
+    },
+    undefined,
+    pool,
+  );
   const left = missing.length - replacements.size;
   notify.success(
     `Relinked ${replacements.size} file${replacements.size === 1 ? '' : 's'}${left ? ` · ${left} still missing` : ''}`,
@@ -207,7 +239,7 @@ export async function showMediaNow(item: MediaItem): Promise<void> {
           type: 'image',
           target,
           path: item.path,
-          holdMs: Math.max(3000, mediaDurationSeconds(item, currentMediaSet()) * 1000),
+          holdMs: Math.max(3000, mediaDurationSeconds(item, activeSet()) * 1000),
           label,
         };
   const [outcome] = await output.playCues([cue], { kind: 'single-media', label });

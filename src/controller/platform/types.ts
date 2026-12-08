@@ -25,6 +25,7 @@ import type { UpdateStatus } from '@core/update.js';
 import type { ThemeMessage } from '@app/events.js';
 import type {
   CueContext,
+  MediaPool,
   OutputHandlers,
   OutputSettings,
   OutputStopReason,
@@ -69,9 +70,10 @@ export interface OutputPort {
   setBoard(data: BoardData): void;
   setScore(data: ScoreState): void;
   setTheme(theme: ThemeMessage): void;
-  next(): void;
-  previous(): void;
-  jumpTo(itemId: string): void;
+  /** Media 1 unless `pool` says otherwise. */
+  next(pool?: MediaPool): void;
+  previous(pool?: MediaPool): void;
+  jumpTo(itemId: string, pool?: MediaPool): void;
   playCue(cue: Cue, context: CueContext): Promise<CueOutcome>;
   playCues(
     cues: readonly Cue[],

@@ -72,6 +72,8 @@ interface ZoneRenderer {
   videoToken: number | null;
   board: HTMLElement | null;
   cueCard: HTMLElement | null;
+  /** Retires this renderer's previous image layer after a crossfade. */
+  retiredTimer: number | null;
 }
 
 const layoutRoot = document.getElementById('layout-root') as HTMLDivElement;
@@ -79,9 +81,21 @@ const fullCue = document.getElementById('full-cue') as HTMLDivElement;
 const editPreview = document.getElementById('edit-preview') as HTMLDivElement;
 let zones = new Map<string, ZoneRenderer>();
 let latestSessionToken = 0;
-let latestToken = 0;
+/**
+ * The newest background request per target (`panelId ?? zoneId`). Media 1 and
+ * Media 2 play in different panels at the same time, so a request for one
+ * panel must never make another panel's decoding image stale.
+ */
+let latestTokens = new Map<string, number>();
 let latestCueToken = 0;
-let retiredTimer: number | null = null;
+
+function requestKey(request: { panelId?: string; zoneId?: string }): string {
+  return request.panelId ?? request.zoneId ?? '';
+}
+
+function latestTokenFor(key: string): number {
+  return latestTokens.get(key) ?? 0;
+}
 
 function clearElementMedia(element: HTMLElement): void {
   for (const video of [...element.querySelectorAll('video')]) {
@@ -138,6 +152,7 @@ function createZone(
     videoToken: null,
     board: null,
     cueCard: null,
+    retiredTimer: null,
   };
   if (role === 'live-board' || contentKind === 'score' || contentKind === 'stats') {
     const shell = document.createElement('section');
@@ -152,6 +167,8 @@ function createZone(
 
 function roleForContent(content: PanelContent): ZoneRole {
   if (content.kind === 'media') return 'program';
+  // Media 2 is a secondary rotation: programRenderer() must still find Media 1.
+  if (content.kind === 'media2') return 'media';
   if (content.kind === 'score' || content.kind === 'stats') return 'live-board';
   return 'blank';
 }
@@ -170,7 +187,7 @@ function setScreen(message: ScreenMessage): void {
   if (message.sessionToken < latestSessionToken) return;
   if (message.sessionToken > latestSessionToken) {
     latestSessionToken = message.sessionToken;
-    latestToken = 0;
+    latestTokens = new Map();
     latestCueToken = 0;
   }
   const previous = zones;
@@ -190,6 +207,7 @@ function setScreen(message: ScreenMessage): void {
   for (const [id, renderer] of previous) {
     if (next.has(id) && next.get(id) === renderer) continue;
     stopVideo(renderer);
+    clearRetiredTimer(renderer);
     for (const image of Object.values(renderer.images)) retireImage(image);
     renderer.root.remove();
   }
@@ -228,6 +246,7 @@ function setLayout(message: LayoutMessage): void {
     typeof message.layout === 'string' ? legacyLayoutToTree(message.layout) : message.layout;
   for (const renderer of zones.values()) {
     stopVideo(renderer);
+    clearRetiredTimer(renderer);
     for (const image of Object.values(renderer.images)) retireImage(image);
     renderer.cueCard?.remove();
     renderer.cueCard = null;
@@ -317,6 +336,11 @@ function setTheme(message: ThemeMessage): void {
   }
 }
 
+function clearRetiredTimer(renderer: ZoneRenderer): void {
+  if (renderer.retiredTimer !== null) window.clearTimeout(renderer.retiredTimer);
+  renderer.retiredTimer = null;
+}
+
 function retireImage(image: HTMLImageElement): void {
   image.removeAttribute('src');
   image.classList.remove('visible');
@@ -349,18 +373,25 @@ function sendPlayback(event: PlaybackEvent): void {
 
 function acceptRequest(request: BackgroundMediaMessage): boolean {
   const sessionToken = request.sessionToken ?? 0;
+  const key = requestKey(request);
   if (
     sessionToken < latestSessionToken ||
-    (sessionToken === latestSessionToken && request.token < latestToken)
+    (sessionToken === latestSessionToken && request.token < latestTokenFor(key))
   )
     return false;
-  latestSessionToken = sessionToken;
-  latestToken = request.token;
+  if (sessionToken > latestSessionToken) {
+    latestSessionToken = sessionToken;
+    latestTokens = new Map();
+  }
+  latestTokens.set(key, request.token);
   return true;
 }
 
 function requestIsCurrent(request: BackgroundMediaMessage): boolean {
-  return (request.sessionToken ?? 0) === latestSessionToken && request.token === latestToken;
+  return (
+    (request.sessionToken ?? 0) === latestSessionToken &&
+    request.token === latestTokenFor(requestKey(request))
+  );
 }
 
 async function showImage(request: BackgroundMediaMessage): Promise<void> {
@@ -401,9 +432,9 @@ async function showImage(request: BackgroundMediaMessage): Promise<void> {
   previous.classList.remove('visible');
   const retired = renderer.visible;
   renderer.visible = target;
-  if (retiredTimer !== null) window.clearTimeout(retiredTimer);
-  retiredTimer = window.setTimeout(() => {
-    retiredTimer = null;
+  clearRetiredTimer(renderer);
+  renderer.retiredTimer = window.setTimeout(() => {
+    renderer.retiredTimer = null;
     if (renderer.visible !== retired) retireImage(renderer.images[retired]);
   }, duration + 60);
   sendResult(request, true);
@@ -589,7 +620,7 @@ function renderCue(message: CueMessage): void {
   if (sessionToken < latestSessionToken) return;
   if (sessionToken > latestSessionToken) {
     latestSessionToken = sessionToken;
-    latestToken = 0;
+    latestTokens = new Map();
   }
   if (typeof message.token === 'number') {
     if (message.token < latestCueToken) return;
@@ -651,7 +682,7 @@ function renderCue(message: CueMessage): void {
       fullCue.hidden = false;
       showVideo(
         {
-          token: message.token ?? latestToken + 1,
+          token: message.token ?? latestCueToken + 1,
           ...(message.sessionToken === undefined ? {} : { sessionToken: message.sessionToken }),
           src: message.src,
           type: 'video',
@@ -667,7 +698,7 @@ function renderCue(message: CueMessage): void {
     } else {
       showVideo(
         {
-          token: message.token ?? latestToken + 1,
+          token: message.token ?? latestCueToken + 1,
           ...(message.sessionToken === undefined ? {} : { sessionToken: message.sessionToken }),
           src: message.src,
           type: 'video',
@@ -699,11 +730,17 @@ function endCue(message?: CueEndMessage): void {
 function clear(message?: ClearMessage): void {
   const sessionToken = message?.sessionToken ?? 0;
   if (sessionToken < latestSessionToken) return;
-  latestSessionToken = sessionToken;
-  latestToken += 1;
-  if (retiredTimer !== null) window.clearTimeout(retiredTimer);
-  retiredTimer = null;
+  if (sessionToken > latestSessionToken) {
+    latestSessionToken = sessionToken;
+    latestTokens = new Map();
+  } else {
+    // Same session (a Layout edit preview): every in-flight request for any
+    // panel becomes stale, so a decode finishing after the clear cannot
+    // bring its image back.
+    for (const [key, token] of latestTokens) latestTokens.set(key, token + 1);
+  }
   for (const renderer of zones.values()) {
+    clearRetiredTimer(renderer);
     stopVideo(renderer);
     for (const image of Object.values(renderer.images)) retireImage(image);
     renderer.cueCard?.remove();
@@ -714,14 +751,20 @@ function clear(message?: ClearMessage): void {
   endEditPreview();
 }
 
-let mediaQueue: Promise<void> = Promise.resolve();
+/** One queue per target panel, so Media 2 decoding never delays Media 1. */
+const mediaQueues = new Map<string, Promise<void>>();
 
 function queueMedia(request: BackgroundMediaMessage): void {
-  mediaQueue = mediaQueue
+  const key = requestKey(request);
+  const queued = (mediaQueues.get(key) ?? Promise.resolve())
     .then(() =>
       request.type === 'video' ? (showVideo(request), Promise.resolve()) : showImage(request),
     )
     .catch(() => undefined);
+  mediaQueues.set(key, queued);
+  void queued.then(() => {
+    if (mediaQueues.get(key) === queued) mediaQueues.delete(key);
+  });
 }
 
 window.addEventListener('keydown', (event) => {

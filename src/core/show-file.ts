@@ -271,6 +271,7 @@ function screenContentRole(
   kind: Screen['panels'][number]['content']['kind'],
 ): 'program' | 'live-board' | 'media' | 'blank' {
   if (kind === 'score' || kind === 'stats') return 'live-board';
+  if (kind === 'media2') return 'media';
   return kind === 'media' ? 'program' : 'blank';
 }
 
@@ -533,6 +534,8 @@ export function parsePictaV4(text: string): ShowParseResult {
     );
   const media = parseMediaResource(raw['media']);
   if (typeof media === 'string') return fail('invalid-media', media);
+  const media2 = raw['media2'] === undefined ? undefined : parseMediaResource(raw['media2']);
+  if (typeof media2 === 'string') return fail('invalid-media', `Media 2: ${media2}`);
   const home = parseSide(raw['home'], 'home');
   if (typeof home === 'string') return fail('invalid-opponent', home);
   const away = parseSide(raw['away'], 'away');
@@ -562,6 +565,7 @@ export function parsePictaV4(text: string): ShowParseResult {
       withLegacyProjection({
         version: 4,
         media,
+        ...(media2 === undefined ? {} : { media2 }),
         ...(team === undefined ? {} : { team }),
         teamSide,
         opponent,
@@ -664,6 +668,7 @@ export function inMemoryShowBody(show: ShowDocument): Record<string, unknown> {
   return {
     version: PICTA_V4_FORMAT_VERSION,
     media: show.media,
+    ...(show.media2 === undefined ? {} : { media2: show.media2 }),
     home: show.teamSide === 'home' ? own : other,
     away: show.teamSide === 'home' ? other : own,
     event: { ...show.event, score },
@@ -686,6 +691,9 @@ export function serializeShow(show: ShowDocument, filePath: string, style: PathS
   const body: Record<string, unknown> = {
     version: PICTA_V4_FORMAT_VERSION,
     media: serializeMediaResource(show.media, filePath, style),
+    ...(show.media2 === undefined
+      ? {}
+      : { media2: serializeMediaResource(show.media2, filePath, style) }),
     home: show.teamSide === 'home' ? own : other,
     away: show.teamSide === 'home' ? other : own,
     event: {
@@ -723,6 +731,7 @@ export function resolveShowPaths(
   return {
     ...show,
     media: resolveMedia(show.media),
+    ...(show.media2 === undefined ? {} : { media2: resolveMedia(show.media2) }),
     ...(show.team === undefined ? {} : { team: resolveTeam(show.team) }),
     opponent:
       show.opponent.kind === 'team'

@@ -101,7 +101,7 @@ describe('screens workspace', () => {
       setState({ mode: 'screens', editingScreenId: 'media-score', selectedPanelId: 'panel-right' }),
     );
     const group = await screen.findByRole('group', { name: 'Panel content' });
-    await userEvent.setup().click(within(group).getByRole('button', { name: 'Media' }));
+    await userEvent.setup().click(within(group).getByRole('button', { name: 'Media 1' }));
     const screenNow = getState().doc.show.data.screens.find((item) => item.id === 'media-score')!;
     expect(screenNow.panels.map((panel) => panel.content.kind)).toEqual(['score', 'media']);
     expect(screenNow.cueTargetPanelId).toBe('panel-right');

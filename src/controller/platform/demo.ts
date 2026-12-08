@@ -52,6 +52,9 @@ const MEDIA = [
   'Promo/booster-club.png',
 ];
 
+/** A second, faster rotation for the Media 1 + Media 2 Layout. */
+const MEDIA2 = ['Halftime/snack-bar.png', 'Halftime/spirit-wear.png', 'Halftime/50-50-raffle.png'];
+
 const ROSTER: [string, string, string][] = [
   ['2', 'Maya Okafor', 'S'],
   ['4', 'Lena Park', 'L'],
@@ -128,6 +131,21 @@ function demoShow(): ShowDocument {
         transition: 'crossfade',
         imageSizing: 'fit',
         imageDurationSeconds: 8,
+      },
+    },
+    media2: {
+      kind: 'inline',
+      data: {
+        version: 1,
+        name: 'Halftime',
+        items: MEDIA2.map((path, index) => ({
+          id: `media2-${index + 1}`,
+          type: 'image',
+          path: `/Demo/${path}`,
+        })),
+        transition: 'crossfade',
+        imageSizing: 'fit',
+        imageDurationSeconds: 5,
       },
     },
     team: { kind: 'inline', data: team },

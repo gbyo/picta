@@ -6,7 +6,7 @@
  * failed or stale load can never call the commit callback.
  */
 
-import type { MediaSet, ShowDocument, Team } from '../core/domain.js';
+import type { MediaResource, MediaSet, ShowDocument, Team } from '../core/domain.js';
 import { defaultScore } from '../core/score.js';
 import { opponentScoreTeam } from '../core/show-file.js';
 import type { ResourceOpenResult } from './resource-io.js';
@@ -16,9 +16,15 @@ export interface DocumentSession {
   show: { filePath: string | null; data: ShowDocument; dirty: boolean };
   mediaFilePath: string | null;
   mediaDirty: boolean;
+  /** Media 2's linked `.pictaset`, or null when it is stored in the show. */
+  media2FilePath: string | null;
+  media2Dirty: boolean;
   teamFilePath: string | null;
   teamDirty: boolean;
 }
+
+/** Media 1 (`media`) or Media 2 (`media2`). */
+export type MediaPoolId = 1 | 2;
 
 export type SuccessfulShowOpen = Extract<ShowOpenResult, { ok: true }>;
 export type SuccessfulMediaOpen = Extract<ResourceOpenResult<MediaSet>, { ok: true }>;
@@ -82,6 +88,8 @@ export function newDocumentSession(data: ShowDocument | unknown): DocumentSessio
     show: { filePath: null, data: data as ShowDocument, dirty: false },
     mediaFilePath: null,
     mediaDirty: false,
+    media2FilePath: null,
+    media2Dirty: false,
     teamFilePath: null,
     teamDirty: false,
   };
@@ -92,27 +100,48 @@ export function sessionFromShow(result: SuccessfulShowOpen): DocumentSession {
     show: { filePath: result.filePath, data: result.data, dirty: false },
     mediaFilePath: result.data.media.kind === 'file' ? result.data.media.path : null,
     mediaDirty: false,
+    media2FilePath: result.data.media2?.kind === 'file' ? result.data.media2.path : null,
+    media2Dirty: false,
     teamFilePath: result.data.team?.kind === 'file' ? result.data.team.path : null,
     teamDirty: false,
   };
 }
 
-export function replaceMediaInSession(
-  current: DocumentSession,
-  result: SuccessfulMediaOpen,
-): DocumentSession {
+/** Put a media resource into one pool, with that pool's file path and dirty flag. */
+function withPoolResource<S extends DocumentSession>(
+  current: S,
+  pool: MediaPoolId,
+  resource: MediaResource,
+  dirty: boolean,
+  showDirty: boolean,
+): S {
+  const filePath = resource.kind === 'file' ? resource.path : null;
+  const data: ShowDocument =
+    pool === 1
+      ? { ...current.show.data, media: resource }
+      : { ...current.show.data, media2: resource };
   return {
     ...current,
-    show: {
-      ...current.show,
-      data: {
-        ...current.show.data,
-        media: { kind: 'file', path: result.filePath, data: result.data },
-      },
-    },
-    mediaFilePath: result.filePath,
-    mediaDirty: false,
+    show: { ...current.show, data, dirty: current.show.dirty || showDirty },
+    ...(pool === 1
+      ? { mediaFilePath: filePath, mediaDirty: dirty }
+      : { media2FilePath: filePath, media2Dirty: dirty }),
   };
+}
+
+/** Link a pool to an opened `.pictaset`. */
+export function replaceMediaInSession<S extends DocumentSession>(
+  current: S,
+  result: SuccessfulMediaOpen,
+  pool: MediaPoolId = 1,
+): S {
+  return withPoolResource(
+    current,
+    pool,
+    { kind: 'file', path: result.filePath, data: result.data },
+    false,
+    false,
+  );
 }
 
 export function replaceTeamInSession(
@@ -143,15 +172,11 @@ export function replaceTeamInSession(
   };
 }
 
-export function inlineMediaSession(current: DocumentSession, data: MediaSet): DocumentSession {
-  return {
-    ...current,
-    show: {
-      ...current.show,
-      data: { ...current.show.data, media: { kind: 'inline', data } },
-      dirty: true,
-    },
-    mediaFilePath: null,
-    mediaDirty: true,
-  };
+/** Store a pool's items inside the show, unlinking any `.pictaset`. */
+export function inlineMediaSession<S extends DocumentSession>(
+  current: S,
+  data: MediaSet,
+  pool: MediaPoolId = 1,
+): S {
+  return withPoolResource(current, pool, { kind: 'inline', data }, true, true);
 }
