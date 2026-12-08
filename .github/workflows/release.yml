@@ -70,14 +70,17 @@ jobs:
         run: |
           command -v makensis >/dev/null 2>&1 || choco install nsis -y --no-progress
           makensis=$(command -v makensis || echo "/c/Program Files (x86)/NSIS/makensis.exe")
+          # NSIS wants native Windows paths: backslashes, not Git Bash's slashes.
           root=$(pwd -W)
+          root=${root//\//\\}
+          ls -l artifacts
           for name in x64 arm64; do
             "$makensis" -V2 \
               "-DVERSION=${{ steps.version.outputs.value }}" \
-              "-DEXE=$root/artifacts/Picta-windows-$name.exe" \
-              "-DOUT=$root/artifacts/Picta-windows-$name-setup.exe" \
-              "-DICON=$root/build/icons/icon.ico" \
-              "$root/tools/package/windows-installer.nsi"
+              "-DEXE=$root\\artifacts\\Picta-windows-$name.exe" \
+              "-DOUT=$root\\artifacts\\Picta-windows-$name-setup.exe" \
+              "-DICON=$root\\build\\icons\\icon.ico" \
+              "$root\\tools\\package\\windows-installer.nsi"
           done
 
       - name: Package (macOS)
