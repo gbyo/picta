@@ -5,6 +5,7 @@ import {
   FolderOpen,
   FolderSearch,
   Keyboard,
+  CalendarPlus,
   LayoutGrid,
   UserPlus,
   Moon,
@@ -27,7 +28,7 @@ import { usePicta } from '@/state/store';
 import { anyDirty, dirtyNames, showTitle } from '@/state/derive';
 import { newShow, openShow, reveal, saveShow } from '@/actions/document';
 import { openPalette, openShortcuts, setMode, setTheme } from '@/actions/ui';
-import { openLauncher, openTeamCreator } from '@/actions/launcher';
+import { openLauncher, openTeamCreator, startNewSeason } from '@/actions/launcher';
 import { checkForUpdates } from '@/boot';
 import { mod } from '@/shortcuts';
 import { DisplayPicker } from './display-picker';
@@ -41,6 +42,7 @@ function ShowMenu() {
   const dirty = usePicta((state) => anyDirty(state.doc));
   const unsaved = usePicta((state) => dirtyNames(state.doc, state.pathStyle).join(', '));
   const hasPath = usePicta((state) => state.doc.show.filePath !== null);
+  const hasTeam = usePicta((state) => state.doc.show.data.team?.data !== undefined);
   const theme = usePicta((state) => state.theme);
   return (
     <DropdownMenu>
@@ -68,6 +70,10 @@ function ShowMenu() {
         <DropdownMenuItem onClick={() => openTeamCreator()}>
           <UserPlus />
           New Team…
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!hasTeam} onClick={() => void startNewSeason()}>
+          <CalendarPlus />
+          New Season…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void newShow()}>

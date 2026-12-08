@@ -6,8 +6,14 @@
  */
 
 import { basename } from '@core/paths.js';
-import { showFromCreator, type TeamCreatorDetails } from '@core/team-creator.js';
+import {
+  nextSeason,
+  showForNewSeason,
+  showFromCreator,
+  type TeamCreatorDetails,
+} from '@core/team-creator.js';
 import { rt } from '../runtime.js';
+import { ask } from '../state/dialogs.js';
 import { getState, setState } from '../state/store.js';
 import { adoptNewShow, openShow, saveShow } from './document.js';
 import { rememberShow } from './library.js';
@@ -93,4 +99,43 @@ export async function createTeamFromCreator(details: TeamCreatorDetails): Promis
   const saved = await saveShow();
   if (!saved) notify.info('Save the show to add it to Teams.');
   return true;
+}
+
+/**
+ * Start next season for the open team: same roster, colours, logo, media and
+ * Layouts with the season moved on, as a new show saved next to the old one.
+ */
+export async function startNewSeason(): Promise<boolean> {
+  const state = getState();
+  const team = state.doc.show.data.team?.data;
+  if (!team) {
+    notify.info('Open a team first.');
+    return false;
+  }
+  if (state.output.phase !== 'off') {
+    notify.warning('Stop output before starting a new season.');
+    return false;
+  }
+  const season = await ask.text({
+    title: `New Season for ${team.name}`,
+    label: 'Season',
+    confirmLabel: 'Create',
+    initialValue: nextSeason(team.season),
+    placeholder: '2026',
+    maxLength: 20,
+    validate: (value) => (value.trim() ? null : 'Enter a season.'),
+  });
+  if (!season?.trim()) return false;
+  const show = showForNewSeason(state.doc.show.data, season);
+  if (!(await adoptNewShow(show))) return false;
+  setState({ launcherOpen: false, mode: 'roster' });
+  const created = getState().doc.show.data.team?.data;
+  notify.success(`Created ${created?.name ?? team.name} ${created?.season ?? ''}`.trim());
+  if (!(await saveShow())) notify.info('Save the show to add it to Teams.');
+  return true;
+}
+
+/** New Season from a launcher card: open that team, then start its next season. */
+export async function startNewSeasonFrom(path: string): Promise<void> {
+  if (await openFromLibrary(path)) await startNewSeason();
 }

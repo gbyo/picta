@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   FolderOpen,
+  CalendarPlus,
   FolderSearch,
   MoreHorizontal,
   Pin,
@@ -20,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { LibraryEntry } from '@core/library.js';
-import { visibleEntries } from '@core/library.js';
+import { groupBySeason, visibleEntries } from '@core/library.js';
 import type { SportId } from '@core/sports.js';
 import { Button } from '@/components/ui/button';
 import {
@@ -44,6 +45,7 @@ import {
   openAndAddToLibrary,
   openFromLibrary,
   openTeamCreator,
+  startNewSeasonFrom,
 } from '@/actions/launcher';
 import {
   allowLibraryLogos,
@@ -103,6 +105,10 @@ function CardMenu({ entry, missing }: { entry: LibraryEntry; missing: boolean })
         <DropdownMenuItem disabled={missing} onClick={() => void revealPath(entry.path)}>
           <FolderSearch />
           Show in Folder
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={missing} onClick={() => void startNewSeasonFrom(entry.path)}>
+          <CalendarPlus />
+          New Season…
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => pinLibraryEntry(entry.path, !entry.pinned)}>
           {entry.pinned ? <PinOff /> : <Pin />}
@@ -165,9 +171,6 @@ function TeamCard({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-baseline gap-1.5">
             <span className="truncate text-[13px] font-semibold text-fg">{entry.name}</span>
-            {entry.shortName && (
-              <span className="shrink-0 text-[11px] text-fg-faint">{entry.shortName}</span>
-            )}
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-[11.5px] text-fg-muted">
             <SportIcon sport={entry.sport} className="size-3 shrink-0" />
@@ -232,6 +235,9 @@ export function Launcher() {
   }, [open, creatorOpen]);
 
   const entries = useMemo(() => visibleEntries(library, { query, sport }), [library, query, sport]);
+  const groups = useMemo(() => groupBySeason(entries), [entries]);
+  // Headings only help once there is more than one season to tell apart.
+  const showHeadings = groups.length > 1 || groups[0]?.season != null;
 
   if (!open) return null;
   const empty = library.length === 0;
@@ -305,20 +311,31 @@ export function Launcher() {
                 </div>
               </div>
 
-              <ul
-                aria-label="Teams"
-                className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2"
-              >
-                {entries.map((entry) => (
-                  <TeamCard
-                    key={entry.path}
-                    entry={entry}
-                    missing={missing.has(entry.path)}
-                    current={entry.path === currentPath}
-                    now={now}
-                  />
+              <div className="mt-4 grid gap-6">
+                {groups.map((group) => (
+                  <section key={group.season ?? 'none'} aria-label={group.season ?? 'No season'}>
+                    {showHeadings && (
+                      <h2 className="mb-2 text-[12px] font-semibold text-fg-muted">
+                        {group.season ?? 'No season'}
+                      </h2>
+                    )}
+                    <ul
+                      aria-label="Teams"
+                      className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2"
+                    >
+                      {group.entries.map((entry) => (
+                        <TeamCard
+                          key={entry.path}
+                          entry={entry}
+                          missing={missing.has(entry.path)}
+                          current={entry.path === currentPath}
+                          now={now}
+                        />
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
               {entries.length === 0 && (
                 <p className="mt-10 text-center text-[12.5px] text-fg-muted">No matching teams.</p>
               )}

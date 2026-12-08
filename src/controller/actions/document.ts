@@ -105,11 +105,11 @@ export async function saveShow(asNew = false): Promise<boolean> {
   const style = state.pathStyle;
   const doc = state.doc;
   const data = doc.show.data;
-  const teamName = teamOf(data)?.name;
+  const team = teamOf(data);
   const suggested = doc.show.filePath
     ? basename(doc.show.filePath, style)
-    : teamName
-      ? showFileNameFor(teamName)
+    : team
+      ? showFileNameFor(team.name, team.season)
       : 'Untitled.picta';
   const outcome = await runSaveTransaction(
     doc.show.filePath,
@@ -340,6 +340,8 @@ export async function adoptNewShow(data: ShowDocument): Promise<boolean> {
     show: { filePath: null, data, dirty: true },
     mediaFilePath: null,
     mediaDirty: false,
+    media2FilePath: null,
+    media2Dirty: false,
     teamFilePath: null,
     teamDirty: false,
   });

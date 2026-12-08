@@ -40,7 +40,7 @@ import { addMediaPaths } from './actions/media.js';
 import { newGame } from './actions/match.js';
 import { endCue } from './actions/cues.js';
 import { setMode, openPalette } from './actions/ui.js';
-import { openLauncher, openTeamCreator } from './actions/launcher.js';
+import { openLauncher, openTeamCreator, startNewSeason } from './actions/launcher.js';
 import { notify } from './actions/notify.js';
 import { startSync, windowTitle } from './actions/sync.js';
 
@@ -145,6 +145,9 @@ export function handleMenu(id: string): void {
       return;
     case 'team-creator':
       openTeamCreator();
+      return;
+    case 'new-season':
+      void startNewSeason();
       return;
     case 'save':
       void saveShow();

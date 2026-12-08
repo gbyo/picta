@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MediaResource, ShowDocument } from '../src/core/domain.js';
 import {
   entryFromShow,
+  groupBySeason,
   LIBRARY_LIMIT,
   markOpened,
   parseLibrary,
@@ -118,6 +119,29 @@ describe('team library', () => {
       '/new.picta',
     ]);
     expect(visibleEntries(list, { query: 'eag' }).map((item) => item.path)).toEqual(['/old.picta']);
+  });
+
+  it('records, searches and groups by season, newest first', () => {
+    const team = { ...teamShow().team!.data!, season: '2025–26' };
+    const show = { ...teamShow(), team: { kind: 'inline' as const, data: team } };
+    expect(entryFromShow('/s.picta', show, 'posix', 1).season).toBe('2025–26');
+    const list = [
+      entry('/a.picta', { name: 'JV Volleyball', season: '2024' }),
+      entry('/b.picta', { name: 'JV Volleyball', season: '2025–26' }),
+      entry('/c.picta', { name: 'Old Team' }),
+      entry('/d.picta', { name: 'JV Volleyball', season: '2025' }),
+    ];
+    expect(groupBySeason(list).map((group) => group.season)).toEqual([
+      '2025–26',
+      '2025',
+      '2024',
+      null,
+    ]);
+    expect(
+      visibleEntries(list, { query: '2025' })
+        .map((item) => item.path)
+        .sort(),
+    ).toEqual(['/b.picta', '/d.picta']);
   });
 
   it('parses stored entries defensively', () => {

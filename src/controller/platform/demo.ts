@@ -183,6 +183,7 @@ function demoLibrary(show: ShowDocument, now: number): LibraryEntry[] {
   return [
     {
       ...entryFromShow('/Demo/Teams/Ninety Six Wildcats.picta', show, 'posix', now - 90 * DAY),
+      season: '2026',
       pinned: true,
       lastOpenedAt: now - 2 * 60 * 60 * 1000,
     },
@@ -192,6 +193,7 @@ function demoLibrary(show: ShowDocument, now: number): LibraryEntry[] {
       shortName: 'WILD',
       sport: 'basketball',
       colors: { primary: '#1b4b36', secondary: '#f2b705' },
+      season: '2026–27',
       players: 14,
       media: 9,
       lastOpenedAt: now - 1 * DAY,
@@ -201,6 +203,7 @@ function demoLibrary(show: ShowDocument, now: number): LibraryEntry[] {
       name: 'JV Volleyball',
       shortName: 'JV',
       colors: { primary: '#14294d', secondary: '#f2b705' },
+      season: '2026',
       players: 15,
       media: 4,
       lastOpenedAt: now - 5 * DAY,
@@ -212,6 +215,7 @@ function demoLibrary(show: ShowDocument, now: number): LibraryEntry[] {
       sport: 'basketball',
       colors: { primary: '#9a1b2f', secondary: '#ffffff' },
       players: 11,
+      season: '2025–26',
       media: 7,
       media2: 3,
       lastOpenedAt: now - 20 * DAY,

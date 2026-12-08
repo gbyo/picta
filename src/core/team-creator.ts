@@ -23,8 +23,10 @@ export interface TeamCreatorDetails {
   logo: string | null;
   /** Pasted roster text: one player per line. */
   roster: string;
-  /** Images and videos for the media rotation, in order. */
+  /** Images and videos for the main media rotation (Media 1), in order. */
   media: string[];
+  /** The second rotation (Media 2), in order. */
+  media2: string[];
   /** Seconds each image stays up in the rotation. */
   imageSeconds: number;
 }
@@ -60,6 +62,7 @@ export function emptyTeamCreatorDetails(
     logo: null,
     roster: '',
     media: [],
+    media2: [],
     imageSeconds: 10,
   };
 }
@@ -92,7 +95,12 @@ export function nextSeason(season: string | undefined): string {
 }
 
 /** The sport's default season label shape follows a change of sport in the form. */
-export function seasonForSport(current: string, from: SportId, to: SportId, now = new Date()): string {
+export function seasonForSport(
+  current: string,
+  from: SportId,
+  to: SportId,
+  now = new Date(),
+): string {
   return current === defaultSeason(from, now) ? defaultSeason(to, now) : current;
 }
 
@@ -149,9 +157,14 @@ export function showFromCreator(details: TeamCreatorDetails): ShowDocument {
     { ...defaultMediaSet(`${team.name} Media`), imageDurationSeconds: seconds },
     details.media,
   );
+  const second = appendMedia(
+    { ...defaultMediaSet(`${team.name} Media 2`), imageDurationSeconds: seconds },
+    details.media2,
+  );
   return {
     ...base,
     media: { kind: 'inline', data: media },
+    ...(second.items.length > 0 ? { media2: { kind: 'inline' as const, data: second } } : {}),
     team: { kind: 'inline', data: team },
     teamSide: 'home',
     event: { stats: {}, liveGroups: {}, score: defaultScore(team.sport, team, 'home') },

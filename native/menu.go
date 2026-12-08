@@ -47,6 +47,7 @@ func buildMenu(app *application.App, storage *Storage) *application.Menu {
 	file.Add("Open…").SetAccelerator("CmdOrCtrl+O").OnClick(emit("open"))
 	file.Add("Teams…").SetAccelerator("CmdOrCtrl+Shift+O").OnClick(emit("launcher"))
 	file.Add("New Team…").OnClick(emit("team-creator"))
+	file.Add("New Season…").OnClick(emit("new-season"))
 	file.Add("New Game…").SetAccelerator("CmdOrCtrl+Shift+N").OnClick(emit("new-game"))
 	file.AddSeparator()
 	file.Add("Save").SetAccelerator("CmdOrCtrl+S").OnClick(emit("save"))

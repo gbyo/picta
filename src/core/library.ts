@@ -11,7 +11,7 @@
  * every read: a corrupt list degrades to the entries that still make sense.
  */
 
-import type { MediaResource, ShowDocument } from './domain.js';
+import type { ShowDocument } from './domain.js';
 import { basename, type PathStyle } from './paths.js';
 import { isSportId, type SportId } from './sports.js';
 
@@ -53,9 +53,7 @@ export function entryFromShow(
 ): LibraryEntry {
   const team = show.team?.data;
   const media = show.media.data?.items.length ?? 0;
-  // Media 2 is optional in the show; read it without depending on its type.
-  const second = (show as { media2?: MediaResource }).media2;
-  const media2 = second?.data?.items.length ?? 0;
+  const media2 = show.media2?.data?.items.length ?? 0;
   const fallbackName = basename(path, style).replace(/\.picta$/i, '') || 'Untitled Show';
   const entry: LibraryEntry = {
     path,

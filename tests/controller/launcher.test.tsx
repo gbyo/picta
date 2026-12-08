@@ -99,6 +99,8 @@ describe('team launcher', () => {
     await user.type(within(creator).getByLabelText('Team name'), 'Eagles Varsity');
     expect(within(creator).getByLabelText('Short name')).toHaveValue('EV');
     await user.click(within(creator).getByRole('radio', { name: /Basketball/ }));
+    await user.clear(within(creator).getByLabelText('Season'));
+    await user.type(within(creator).getByLabelText('Season'), '2025–26');
     await user.click(within(creator).getByRole('button', { name: 'Next' }));
 
     await user.click(within(creator).getByLabelText('Roster text'));
@@ -111,13 +113,21 @@ describe('team launcher', () => {
     await user.click(within(creator).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(app!.platform.mocks.saveShow).toHaveBeenCalled());
-    expect(app.platform.mocks.chooseShowToSave).toHaveBeenCalledWith(null, 'Eagles Varsity.picta');
+    expect(app.platform.mocks.chooseShowToSave).toHaveBeenCalledWith(
+      null,
+      'Eagles Varsity 2025–26.picta',
+    );
     const state = getState();
     expect(state.launcherOpen).toBe(false);
     expect(state.mode).toBe('roster');
     expect(state.doc.show.filePath).toBe('/teams/Eagles.picta');
     const team = state.doc.show.data.team!.data!;
-    expect(team).toMatchObject({ name: 'Eagles Varsity', shortName: 'EV', sport: 'basketball' });
+    expect(team).toMatchObject({
+      name: 'Eagles Varsity',
+      shortName: 'EV',
+      season: '2025–26',
+      sport: 'basketball',
+    });
     expect(team.players).toHaveLength(2);
     expect(state.doc.show.data.event.score?.sport).toBe('basketball');
     const media = state.doc.show.data.media;
@@ -128,6 +138,7 @@ describe('team launcher', () => {
     expect(state.prefs.library[0]).toMatchObject({
       path: '/teams/Eagles.picta',
       name: 'Eagles Varsity',
+      season: '2025–26',
       sport: 'basketball',
       players: 2,
       media: 2,
@@ -149,5 +160,24 @@ describe('team launcher', () => {
     expect(await screen.findByRole('dialog', { name: 'Teams' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(getState().launcherOpen).toBe(false);
+  });
+
+  it('starts a new season for the open team', async () => {
+    const show = sampleShow();
+    show.team!.data!.season = '2025';
+    app = await startApp({ show });
+    app.platform.mocks.chooseShowToSave.mockResolvedValue('/teams/Wildcats 2026.picta');
+    const user = userEvent.setup();
+    act(() => app!.platform.emitMenu('new-season'));
+    const dialog = await screen.findByRole('alertdialog').catch(() => screen.findByRole('dialog'));
+    const field = within(dialog).getByLabelText('Season');
+    expect(field).toHaveValue('2026');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(app!.platform.mocks.saveShow).toHaveBeenCalled());
+    const team = getState().doc.show.data.team!.data!;
+    expect(team.season).toBe('2026');
+    expect(team.players.length).toBe(show.team!.data!.players.length);
+    expect(getState().doc.show.filePath).toBe('/teams/Wildcats 2026.picta');
+    expect(getState().prefs.library[0]).toMatchObject({ season: '2026' });
   });
 });

@@ -11,6 +11,7 @@ import { parseRosterText } from '@core/roster-import.js';
 import { allSports, sportDefinition, type SportId } from '@core/sports.js';
 import {
   emptyTeamCreatorDetails,
+  seasonForSport,
   suggestShortName,
   TEAM_COLOR_PRESETS,
   validateTeamCreator,
@@ -98,7 +99,7 @@ function TeamStep({
   };
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-[1fr_7.5rem] gap-3">
+      <div className="grid grid-cols-[1fr_6rem_6.5rem] gap-3">
         <div className="grid gap-1.5">
           <Label htmlFor="creator-name">Team name</Label>
           <Input
@@ -127,6 +128,16 @@ function TeamStep({
             }}
           />
         </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="creator-season">Season</Label>
+          <Input
+            id="creator-season"
+            maxLength={20}
+            value={details.season}
+            placeholder="2026"
+            onChange={(event) => update({ season: event.currentTarget.value })}
+          />
+        </div>
       </div>
       {error && <p className="-mt-2 text-[11.5px] text-danger">{error}</p>}
 
@@ -141,7 +152,12 @@ function TeamStep({
                 type="button"
                 role="radio"
                 aria-checked={checked}
-                onClick={() => update({ sport: sport.id as SportId })}
+                onClick={() =>
+                  update({
+                    sport: sport.id as SportId,
+                    season: seasonForSport(details.season, details.sport, sport.id as SportId),
+                  })
+                }
                 className={cn(
                   'flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent',
                   checked
@@ -308,6 +324,9 @@ function MediaStep({
   update(patch: Partial<TeamCreatorDetails>): void;
 }) {
   const style = usePicta((state) => state.pathStyle);
+  const [pool, setPool] = useState<1 | 2>(1);
+  const key = pool === 1 ? 'media' : 'media2';
+  const items = details[key];
   const add = async () => {
     const { platform } = rt();
     const picked = await platform.dialogs.chooseMedia(getState().prefs.lastDirectory);
@@ -316,20 +335,42 @@ function MediaStep({
       notify.warning('Picta plays PNG, JPEG, WebP, MP4 and WebM files.');
     if (usable.length === 0) return;
     await platform.files.allowMedia(usable).catch(() => undefined);
-    update({
-      media: [...details.media, ...usable.filter((path) => !details.media.includes(path))],
-    });
+    update({ [key]: [...items, ...usable.filter((path) => !items.includes(path))] });
   };
   const move = (index: number, delta: number) => {
-    const media = details.media.slice();
-    const [item] = media.splice(index, 1);
-    media.splice(Math.max(0, Math.min(media.length, index + delta)), 0, item!);
-    update({ media });
+    const next = items.slice();
+    const [item] = next.splice(index, 1);
+    next.splice(Math.max(0, Math.min(next.length, index + delta)), 0, item!);
+    update({ [key]: next });
   };
   return (
     <div className="grid gap-3">
+      <div
+        role="radiogroup"
+        aria-label="Rotation"
+        className="flex w-fit items-center gap-0.5 rounded-md border border-line bg-surface p-0.5"
+      >
+        {([1, 2] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={pool === value}
+            onClick={() => setPool(value)}
+            className={cn(
+              'h-6 rounded-[5px] px-2.5 text-[12px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              pool === value ? 'bg-raised text-fg' : 'text-fg-muted hover:text-fg',
+            )}
+          >
+            Media {value}
+            <span className="ml-1.5 text-[11px] text-fg-faint tabular-nums">
+              {details[value === 1 ? 'media' : 'media2'].length}
+            </span>
+          </button>
+        ))}
+      </div>
       <ScrollArea className="h-52 rounded-md border border-line bg-sunken/40">
-        {details.media.length === 0 ? (
+        {items.length === 0 ? (
           <div className="flex h-52 flex-col items-center justify-center gap-2 text-center">
             <p className="text-[12px] text-fg-faint">No media</p>
             <Button onClick={() => void add()}>
@@ -338,8 +379,8 @@ function MediaStep({
             </Button>
           </div>
         ) : (
-          <ul aria-label="Media" className="divide-y divide-line">
-            {details.media.map((path, index) => (
+          <ul aria-label={`Media ${pool}`} className="divide-y divide-line">
+            {items.map((path, index) => (
               <li key={path} className="flex items-center gap-2 px-2 py-1.5">
                 <span className="w-5 text-right font-mono text-[11px] text-fg-faint tabular-nums">
                   {index + 1}
@@ -363,7 +404,7 @@ function MediaStep({
                   size="icon-sm"
                   variant="ghost"
                   aria-label={`Move ${basename(path, style)} down`}
-                  disabled={index === details.media.length - 1}
+                  disabled={index === items.length - 1}
                   onClick={() => move(index, 1)}
                 >
                   <ArrowDown />
@@ -372,7 +413,7 @@ function MediaStep({
                   size="icon-sm"
                   variant="ghost"
                   aria-label={`Remove ${basename(path, style)}`}
-                  onClick={() => update({ media: details.media.filter((item) => item !== path) })}
+                  onClick={() => update({ [key]: items.filter((item) => item !== path) })}
                 >
                   <X />
                 </Button>
@@ -382,7 +423,7 @@ function MediaStep({
         )}
       </ScrollArea>
       <div className="flex items-center gap-3">
-        {details.media.length > 0 && (
+        {items.length > 0 && (
           <Button onClick={() => void add()}>
             <Plus />
             Add More…
