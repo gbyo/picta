@@ -60,6 +60,29 @@ jobs:
               -o "artifacts/Picta-windows-$name.exe" .
           done
 
+      # The same executables, wrapped in a per-user installer (Start menu and
+      # desktop shortcuts, an Apps & features entry; no administrator rights).
+      - name: Installer (Windows)
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: '1'
+        run: |
+          command -v makensis >/dev/null 2>&1 || choco install nsis -y --no-progress
+          makensis=$(command -v makensis || echo "/c/Program Files (x86)/NSIS/makensis.exe")
+          # NSIS wants native Windows paths: backslashes, not Git Bash's slashes.
+          root=$(pwd -W)
+          root=${root//\//\\}
+          ls -l artifacts
+          for name in x64 arm64; do
+            "$makensis" -V2 \
+              "-DVERSION=${{ steps.version.outputs.value }}" \
+              "-DEXE=$root\\artifacts\\Picta-windows-$name.exe" \
+              "-DOUT=$root\\artifacts\\Picta-windows-$name-setup.exe" \
+              "-DICON=$root\\build\\icons\\icon.ico" \
+              "$root\\tools\\package\\windows-installer.nsi"
+          done
+
       - name: Package (macOS)
         if: startsWith(matrix.os, 'macos')
         run: tools/package/macos.sh "${{ steps.version.outputs.value }}" artifacts
@@ -93,9 +116,12 @@ jobs:
 
             - **Linux** — `Picta-linux-x86_64.tar.gz`. Ubuntu 24.04 or newer; the
               included README lists the packages to install.
-            - **Windows** — `Picta-windows-x64.exe` (or `Picta-windows-arm64.exe`).
-              Put it anywhere and run it. No installer and no administrator rights
-              are needed; it uses the WebView2 runtime already present on modern
+            - **Windows** — `Picta-windows-x64-setup.exe` (or
+              `Picta-windows-arm64-setup.exe`) installs Picta for your account, with
+              Start menu and desktop shortcuts and an uninstall entry. No
+              administrator rights are needed. Prefer no install?
+              `Picta-windows-x64.exe` (or `-arm64`) is the whole app: put it anywhere
+              and run it. Both use the WebView2 runtime already present on modern
               Windows.
             - **macOS** — `Picta-macos-universal.dmg`. Universal binary for Apple
               silicon and Intel. Not notarized: open it with right-click, Open.
