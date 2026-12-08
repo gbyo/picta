@@ -62,14 +62,35 @@ import { legacyLayoutToTree, safeAreaForRect, zoneRoleLabel } from './core/layou
 
 type LayerName = 'a' | 'b';
 
-interface ZoneRenderer {
+/** A video that is loading behind the content still on screen. */
+interface PendingVideo {
+  video: HTMLVideoElement;
+  kind: VideoKind;
+  /** Abandon the load: the content on screen is left exactly as it is. */
+  cancel(): void;
+}
+
+type VideoKind = 'background' | 'cue';
+
+/**
+ * Where one video plays: a panel, or the full-screen cue layer. `video` is the
+ * one the audience is looking at; `pending` is its replacement, still loading
+ * out of sight. A replacement only takes over once it has a frame to show, so
+ * there is never a moment with nothing on screen.
+ */
+interface VideoSlot {
+  video: HTMLVideoElement | null;
+  videoToken: number | null;
+  videoKind: VideoKind | null;
+  pending: PendingVideo | null;
+}
+
+interface ZoneRenderer extends VideoSlot {
   root: HTMLDivElement;
   role: ZoneRole;
   contentKind: PanelContent['kind'] | 'legacy';
   images: Record<LayerName, HTMLImageElement>;
   visible: LayerName;
-  video: HTMLVideoElement | null;
-  videoToken: number | null;
   board: HTMLElement | null;
   cueCard: HTMLElement | null;
   /** Retires this renderer's previous image layer after a crossfade. */
@@ -80,6 +101,15 @@ const layoutRoot = document.getElementById('layout-root') as HTMLDivElement;
 const fullCue = document.getElementById('full-cue') as HTMLDivElement;
 const editPreview = document.getElementById('edit-preview') as HTMLDivElement;
 let zones = new Map<string, ZoneRenderer>();
+/** The full-screen cue layer plays its videos through the same hand-over. */
+const fullSlot: VideoSlot = { video: null, videoToken: null, videoKind: null, pending: null };
+/**
+ * How long the outgoing video and image layers stay under the new video after
+ * it takes over, so a late-compositing first frame never shows a gap.
+ */
+const HANDOVER_GRACE_MS = 120;
+/** A video that has not painted a frame by now takes over anyway. */
+const FIRST_FRAME_WAIT_MS = 300;
 let latestSessionToken = 0;
 /**
  * The newest background request per target (`panelId ?? zoneId`). Media 1 and
@@ -150,6 +180,8 @@ function createZone(
     visible: 'a',
     video: null,
     videoToken: null,
+    videoKind: null,
+    pending: null,
     board: null,
     cueCard: null,
     retiredTimer: null,
@@ -346,15 +378,33 @@ function retireImage(image: HTMLImageElement): void {
   image.classList.remove('visible');
 }
 
-function stopVideo(renderer: ZoneRenderer): void {
-  const video = renderer.video;
-  if (!video) return;
+function releaseVideo(video: HTMLVideoElement): void {
   video.pause();
   video.removeAttribute('src');
   video.load();
   video.remove();
-  renderer.video = null;
-  renderer.videoToken = null;
+}
+
+/** Abandon a video that is still loading; what is on screen stays. */
+function cancelPending(slot: VideoSlot): void {
+  const pending = slot.pending;
+  slot.pending = null;
+  pending?.cancel();
+}
+
+/** A cue is on the slot (playing or loading), so the rotation must not touch it. */
+function cueOwns(slot: VideoSlot): boolean {
+  return slot.videoKind === 'cue' || slot.pending?.kind === 'cue';
+}
+
+/** Remove the video on screen and anything loading to replace it. */
+function stopVideo(slot: VideoSlot): void {
+  cancelPending(slot);
+  const video = slot.video;
+  slot.video = null;
+  slot.videoToken = null;
+  slot.videoKind = null;
+  if (video) releaseVideo(video);
 }
 
 function sendResult(request: BackgroundMediaMessage, ok: boolean): void {
@@ -394,11 +444,22 @@ function requestIsCurrent(request: BackgroundMediaMessage): boolean {
   );
 }
 
+function targetFields(request: BackgroundMediaMessage) {
+  return {
+    ...(request.zoneId ? { zoneId: request.zoneId } : {}),
+    ...(request.panelId ? { panelId: request.panelId } : {}),
+    ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
+  };
+}
+
 async function showImage(request: BackgroundMediaMessage): Promise<void> {
   const renderer = rendererForRequest(request);
   if (!renderer) return;
   if (!acceptRequest(request)) return;
-  stopVideo(renderer);
+  // A rotation video still loading for this panel is superseded, but the video
+  // on screen stays until the image has decoded: tearing it down first leaves
+  // the panel blank for the whole decode.
+  if (renderer.pending?.kind === 'background') cancelPending(renderer);
   const target = other(renderer.visible);
   const image = renderer.images[target];
   const previous = renderer.images[renderer.visible];
@@ -410,26 +471,24 @@ async function showImage(request: BackgroundMediaMessage): Promise<void> {
   } catch {
     retireImage(image);
     sendResult(request, false);
-    sendPlayback({
-      token: request.token,
-      event: 'failed',
-      ok: false,
-      ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-      ...(request.panelId ? { panelId: request.panelId } : {}),
-      ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
-    });
+    sendPlayback({ token: request.token, event: 'failed', ok: false, ...targetFields(request) });
     return;
   }
-  if (!requestIsCurrent(request)) {
+  // A cue that took the panel while this decoded keeps it: the image is late.
+  if (!requestIsCurrent(request) || cueOwns(renderer)) {
     retireImage(image);
     return;
   }
-  const duration = request.transition === 'crossfade' ? request.fadeMs : 0;
+  // The video sits above the image layers, so it has to go the moment the image
+  // appears; fading the image in under nothing would dip to black.
+  const hadVideo = renderer.video !== null;
+  const duration = request.transition === 'crossfade' && !hadVideo ? request.fadeMs : 0;
   image.style.transitionDuration = `${duration}ms`;
   previous.style.transitionDuration = `${duration}ms`;
   void image.offsetWidth;
   image.classList.add('visible');
   previous.classList.remove('visible');
+  stopVideo(renderer);
   const retired = renderer.visible;
   renderer.visible = target;
   clearRetiredTimer(renderer);
@@ -438,112 +497,156 @@ async function showImage(request: BackgroundMediaMessage): Promise<void> {
     if (renderer.visible !== retired) retireImage(renderer.images[retired]);
   }, duration + 60);
   sendResult(request, true);
-  sendPlayback({
-    token: request.token,
-    event: 'ready',
-    ok: true,
-    ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-    ...(request.panelId ? { panelId: request.panelId } : {}),
-    ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
+  sendPlayback({ token: request.token, event: 'ready', ok: true, ...targetFields(request) });
+}
+
+/** Resolves once the video has painted a frame (or after a short wait). */
+function firstFramePainted(video: HTMLVideoElement): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof video.requestVideoFrameCallback !== 'function') {
+      resolve();
+      return;
+    }
+    const timer = window.setTimeout(resolve, FIRST_FRAME_WAIT_MS);
+    video.requestVideoFrameCallback(() => {
+      window.clearTimeout(timer);
+      resolve();
+    });
   });
 }
 
-function showVideo(
+interface VideoPlayOptions {
+  kind: VideoKind;
+  defaultMuted: boolean;
+  /** False once something newer has replaced this request. */
+  isCurrent(): boolean;
+  /**
+   * Runs at the instant the new video replaces the old content, so everything
+   * the new video covers is retired in the same frame, never earlier.
+   */
+  onCommit?(video: HTMLVideoElement, outgoing: HTMLVideoElement | null): void;
+}
+
+/**
+ * Play `request` in `slot`. The new video loads hidden on top of whatever is
+ * showing and takes over only once it is playing with a frame painted; if it
+ * never gets there (error, timeout, superseded) the old content was never
+ * touched. The old video is stopped and removed a moment after the hand-over.
+ */
+function playVideo(
+  slot: VideoSlot,
+  host: HTMLElement,
   request: BackgroundMediaMessage,
-  fullTarget: HTMLElement | null = null,
-  trackBackgroundToken = true,
+  options: VideoPlayOptions,
 ): void {
-  const renderer = fullTarget ? null : rendererForRequest(request);
-  const host = fullTarget ?? renderer?.root;
-  if (!host || (trackBackgroundToken && !acceptRequest(request))) return;
-  if (renderer) {
-    stopVideo(renderer);
-    for (const image of Object.values(renderer.images)) retireImage(image);
-  }
+  cancelPending(slot);
   const video = document.createElement('video');
   video.className = `video-layer ${request.sizing}`;
-  video.muted = request.muted ?? renderer?.role !== 'program';
+  video.muted = request.muted ?? options.defaultMuted;
+  // A rotation that would only replay this video loops it in the element, so
+  // the loop point never tears anything down.
+  video.loop = request.loop === true;
   video.autoplay = true;
   video.controls = false;
   video.playsInline = true;
   video.preload = 'auto';
   video.src = request.src;
   host.append(video);
-  if (renderer) {
-    renderer.video = video;
-    renderer.videoToken = request.token;
-  }
-  let finished = false;
+  let done = false;
   let readyTimer: number | null = null;
-  const fail = () => {
-    if (finished) return;
-    finished = true;
+  const stopTimer = () => {
     if (readyTimer !== null) window.clearTimeout(readyTimer);
     readyTimer = null;
+  };
+  const pending: PendingVideo = {
+    video,
+    kind: options.kind,
+    cancel: () => {
+      done = true;
+      stopTimer();
+      releaseVideo(video);
+    },
+  };
+  slot.pending = pending;
+  const fail = () => {
+    if (done) return;
+    done = true;
+    stopTimer();
     sendResult(request, false);
-    sendPlayback({
-      token: request.token,
-      event: 'failed',
-      ok: false,
-      ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-      ...(request.panelId ? { panelId: request.panelId } : {}),
-      ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
-    });
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
-    if (renderer?.video === video) renderer.video = null;
+    sendPlayback({ token: request.token, event: 'failed', ok: false, ...targetFields(request) });
+    if (slot.pending === pending) slot.pending = null;
+    // Only a video that never took over leaves the screen untouched; one that
+    // was already playing is the picture, so it goes.
+    if (slot.video === video) {
+      slot.video = null;
+      slot.videoToken = null;
+      slot.videoKind = null;
+    }
+    releaseVideo(video);
+  };
+  const commit = () => {
+    if (done) return;
+    if (slot.pending !== pending || !options.isCurrent()) {
+      slot.pending = null;
+      pending.cancel();
+      return;
+    }
+    slot.pending = null;
+    const outgoing = slot.video;
+    slot.video = video;
+    slot.videoToken = request.token;
+    slot.videoKind = options.kind;
+    options.onCommit?.(video, outgoing);
+    video.classList.add('visible');
+    if (outgoing) {
+      outgoing.pause();
+      window.setTimeout(() => releaseVideo(outgoing), HANDOVER_GRACE_MS);
+    }
+    sendResult(request, true);
+    sendPlayback({ token: request.token, event: 'ready', ok: true, ...targetFields(request) });
+    sendPlayback({ token: request.token, event: 'started', ok: true, ...targetFields(request) });
   };
   readyTimer = window.setTimeout(() => fail(), 8000);
   video.addEventListener(
     'canplay',
     () => {
-      if (finished) return;
-      if (readyTimer !== null) window.clearTimeout(readyTimer);
-      readyTimer = null;
+      if (done) return;
+      stopTimer();
       void video
         .play()
-        .then(() => {
-          if (finished) return;
-          video.classList.add('visible');
-          sendResult(request, true);
-          sendPlayback({
-            token: request.token,
-            event: 'ready',
-            ok: true,
-            ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-            ...(request.panelId ? { panelId: request.panelId } : {}),
-            ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
-          });
-          sendPlayback({
-            token: request.token,
-            event: 'started',
-            ok: true,
-            ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-            ...(request.panelId ? { panelId: request.panelId } : {}),
-            ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
-          });
-        })
+        .then(() => firstFramePainted(video))
+        .then(commit)
         .catch(fail);
     },
     { once: true },
   );
   video.addEventListener('ended', () => {
-    if (finished) return;
-    finished = true;
-    if (readyTimer !== null) window.clearTimeout(readyTimer);
-    readyTimer = null;
-    sendPlayback({
-      token: request.token,
-      event: 'ended',
-      ok: true,
-      ...(request.zoneId ? { zoneId: request.zoneId } : {}),
-      ...(request.panelId ? { panelId: request.panelId } : {}),
-      ...(request.sessionToken === undefined ? {} : { sessionToken: request.sessionToken }),
-    });
+    // Only the video on screen ends a request; a replaced one is just noise.
+    if (done || slot.video !== video) return;
+    done = true;
+    sendPlayback({ token: request.token, event: 'ended', ok: true, ...targetFields(request) });
   });
   video.addEventListener('error', fail, { once: true });
+}
+
+/** A rotation video for a panel. */
+function showVideo(request: BackgroundMediaMessage): void {
+  const renderer = rendererForRequest(request);
+  if (!renderer || !acceptRequest(request) || cueOwns(renderer)) return;
+  playVideo(renderer, renderer.root, request, {
+    kind: 'background',
+    defaultMuted: renderer.role !== 'program',
+    isCurrent: () => requestIsCurrent(request) && !cueOwns(renderer),
+    onCommit: (video) => {
+      // The images beneath are covered now; clear them once the video has been
+      // on top for a moment (unless an image has taken the panel back since).
+      window.setTimeout(() => {
+        if (renderer.video !== video) return;
+        clearRetiredTimer(renderer);
+        for (const image of Object.values(renderer.images)) retireImage(image);
+      }, HANDOVER_GRACE_MS);
+    },
+  });
 }
 
 function renderBoard(renderer: ZoneRenderer, data: BoardData): void {
@@ -627,21 +730,65 @@ function renderCue(message: CueMessage): void {
     latestCueToken = message.token;
   }
   const cue = message.cue;
+  const fullBoard = cue.target === 'full-board';
   const targetRenderer = message.panelId ? zones.get(message.panelId) : programRenderer();
-  if (cue.target === 'full-board') {
-    for (const renderer of zones.values()) stopVideo(renderer);
-  } else {
-    const renderer = targetRenderer;
-    if (renderer) stopVideo(renderer);
+  // The cue's own slot: where a card, image or video of this cue lives.
+  const keep: ZoneRenderer | 'full' | undefined = fullBoard ? 'full' : targetRenderer;
+  if (cue.type === 'video' && message.src) {
+    // Nothing is torn down yet: the previous cue (or the rotation) stays on
+    // screen until this video has a frame, then it is retired in the same frame.
+    if (!keep) return;
+    const request: BackgroundMediaMessage = {
+      token: message.token ?? latestCueToken + 1,
+      ...(message.sessionToken === undefined ? {} : { sessionToken: message.sessionToken }),
+      src: message.src,
+      type: 'video',
+      sizing: 'fit',
+      transition: 'none',
+      fadeMs: 0,
+      muted: false,
+      ...(message.panelId ? { panelId: message.panelId } : {}),
+    };
+    const isCurrent = () =>
+      (message.sessionToken ?? 0) === latestSessionToken &&
+      (message.token === undefined || message.token === latestCueToken);
+    if (keep === 'full') {
+      playVideo(fullSlot, fullCue, request, {
+        kind: 'cue',
+        defaultMuted: false,
+        isCurrent,
+        onCommit: (video, outgoing) => {
+          for (const child of [...fullCue.children])
+            if (child !== video && child !== outgoing) child.remove();
+          fullCue.hidden = false;
+          clearCueLeftovers('full');
+        },
+      });
+    } else {
+      playVideo(keep, keep.root, request, {
+        kind: 'cue',
+        defaultMuted: false,
+        isCurrent,
+        onCommit: () => {
+          keep.cueCard?.remove();
+          keep.cueCard = null;
+          clearCueLeftovers(keep);
+        },
+      });
+    }
+    return;
+  }
+  // A card or image replaces what was on air at once, in the same frame.
+  if (keep) clearCueLeftovers(keep);
+  if (keep && keep !== 'full') stopVideo(keep);
+  if (keep === 'full') {
+    stopVideo(fullSlot);
+    clearElementMedia(fullCue);
   }
   if (cue.type === 'player-card') {
     const card = makeCard(cue, message.photoSrc);
-    applyCardMode(
-      card,
-      cue.target === 'full-board' ? fullCue : (targetRenderer?.root ?? layoutRoot),
-    );
-    if (cue.target === 'full-board') {
-      clearElementMedia(fullCue);
+    applyCardMode(card, fullBoard ? fullCue : (targetRenderer?.root ?? layoutRoot));
+    if (fullBoard) {
       fullCue.replaceChildren(card);
       fullCue.hidden = false;
       fitPlayerCard(card);
@@ -662,8 +809,7 @@ function renderCue(message: CueMessage): void {
     image.alt = '';
     image.src = message.src;
     image.addEventListener('error', () => image.remove(), { once: true });
-    if (cue.target === 'full-board') {
-      clearElementMedia(fullCue);
+    if (fullBoard) {
       fullCue.replaceChildren(image);
       fullCue.hidden = false;
     } else {
@@ -673,45 +819,27 @@ function renderCue(message: CueMessage): void {
       renderer.cueCard = image;
       renderer.root.append(image);
     }
-    return;
   }
-  if (cue.type === 'video' && message.src) {
-    if (cue.target === 'full-board') {
-      clearElementMedia(fullCue);
-      fullCue.replaceChildren();
-      fullCue.hidden = false;
-      showVideo(
-        {
-          token: message.token ?? latestCueToken + 1,
-          ...(message.sessionToken === undefined ? {} : { sessionToken: message.sessionToken }),
-          src: message.src,
-          type: 'video',
-          sizing: 'fit',
-          transition: 'none',
-          fadeMs: 0,
-          muted: false,
-          ...(message.panelId ? { panelId: message.panelId } : {}),
-        },
-        fullCue,
-        false,
-      );
-    } else {
-      showVideo(
-        {
-          token: message.token ?? latestCueToken + 1,
-          ...(message.sessionToken === undefined ? {} : { sessionToken: message.sessionToken }),
-          src: message.src,
-          type: 'video',
-          sizing: 'fit',
-          transition: 'none',
-          fadeMs: 0,
-          muted: false,
-          ...(message.panelId ? { panelId: message.panelId } : {}),
-        },
-        undefined,
-        false,
-      );
-    }
+}
+
+/**
+ * Cues of one sequence follow each other without an end message between them,
+ * so whatever the previous cue left behind in another place goes when the next
+ * one takes over: the full-screen layer, other panels' cards, cue videos.
+ */
+function clearCueLeftovers(keep: ZoneRenderer | 'full'): void {
+  if (keep !== 'full') {
+    stopVideo(fullSlot);
+    clearElementMedia(fullCue);
+    fullCue.hidden = true;
+    fullCue.replaceChildren();
+  }
+  for (const renderer of zones.values()) {
+    if (renderer === keep) continue;
+    renderer.cueCard?.remove();
+    renderer.cueCard = null;
+    // A full-screen cue covers every panel, so their sound stops too.
+    if (keep === 'full' || renderer.videoKind === 'cue') stopVideo(renderer);
   }
 }
 
@@ -719,11 +847,16 @@ function endCue(message?: CueEndMessage): void {
   if ((message?.sessionToken ?? 0) !== latestSessionToken) return;
   if (message?.cueToken !== undefined && message.cueToken !== latestCueToken) return;
   fullCue.hidden = true;
+  stopVideo(fullSlot);
   clearElementMedia(fullCue);
   fullCue.replaceChildren();
   for (const renderer of zones.values()) {
     renderer.cueCard?.remove();
     renderer.cueCard = null;
+    if (renderer.pending?.kind === 'cue') cancelPending(renderer);
+    // A cue video that finished or was cancelled stays as the last picture until
+    // the rotation's next item replaces it; it just no longer owns the panel.
+    if (renderer.videoKind === 'cue') renderer.videoKind = 'background';
   }
 }
 
