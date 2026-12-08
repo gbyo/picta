@@ -3,6 +3,7 @@ import {
   Command,
   FilePlus2,
   FolderOpen,
+  FolderOutput,
   FolderSearch,
   Keyboard,
   Moon,
@@ -24,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { usePicta } from '@/state/store';
 import { anyDirty, dirtyNames, showTitle } from '@/state/derive';
 import { newShow, openShow, reveal, saveShow } from '@/actions/document';
+import { exportShowFolder } from '@/actions/export';
 import { openPalette, openShortcuts, setMode, setTheme } from '@/actions/ui';
 import { checkForUpdates } from '@/boot';
 import { mod } from '@/shortcuts';
@@ -38,6 +40,7 @@ function ShowMenu() {
   const dirty = usePicta((state) => anyDirty(state.doc));
   const unsaved = usePicta((state) => dirtyNames(state.doc, state.pathStyle).join(', '));
   const hasPath = usePicta((state) => state.doc.show.filePath !== null);
+  const idle = usePicta((state) => state.output.phase === 'off');
   const theme = usePicta((state) => state.theme);
   return (
     <DropdownMenu>
@@ -81,6 +84,10 @@ function ShowMenu() {
         <DropdownMenuItem disabled={!hasPath} onClick={() => void reveal('show')}>
           <FolderSearch />
           Reveal Show File
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!idle} onClick={() => void exportShowFolder()}>
+          <FolderOutput />
+          Export Show…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>

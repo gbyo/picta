@@ -53,6 +53,17 @@ export interface NativeBridge {
   /** Atomically replace a `.picta`, `.pictateam` or `.pictaset` file. */
   writeDocument(path: string, contents: string): Promise<void>;
   revealPath(path: string): Promise<void>;
+  /**
+   * Create a new, empty folder called `name` inside `parent` (a numbered name
+   * if that one is taken) and return its path. It is the only place
+   * `copyIntoExport` will write.
+   */
+  beginExport(parent: string, name: string): Promise<string>;
+  /**
+   * Copy one supported media file to a new file inside a folder `beginExport`
+   * made. Never replaces a file. Resolves to the bytes copied.
+   */
+  copyIntoExport(from: string, to: string): Promise<number>;
   startupFile(): Promise<string | null>;
 
   openDialog(options: OpenDialogOptions): Promise<string[]>;

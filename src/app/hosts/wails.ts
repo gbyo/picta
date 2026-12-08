@@ -9,6 +9,7 @@
 import { Dialogs, Events } from '@wailsio/runtime';
 import {
   Displays,
+  Exports,
   Files,
   Media,
   Presentation,
@@ -127,6 +128,8 @@ export function createWailsNative(): WailsNative {
     readDocument: (path) => call(Files.ReadDocument(path)),
     writeDocument: (path, contents) => call(Files.WriteDocument(path, contents)),
     revealPath: (path) => call(Files.Reveal(path)),
+    beginExport: (parent, name) => call(Exports.Begin(parent, name)),
+    copyIntoExport: (from, to) => call(Exports.Copy(from, to)),
     startupFile: async () => (await call(Shell.StartupFile())) || null,
     openDialog: async (options) => {
       const selection = await call(

@@ -5,6 +5,7 @@ import {
   CircleStop,
   FilePlus2,
   FolderOpen,
+  FolderOutput,
   Hand,
   IdCard,
   Image,
@@ -43,6 +44,7 @@ import {
   selectScreen,
 } from '@/actions/output';
 import { newShow, openShow, saveShow } from '@/actions/document';
+import { exportShowFolder } from '@/actions/export';
 import { chooseAndAddMedia } from '@/actions/media';
 import { endSet, newGame, rally, undoScoreAction, scoreAction } from '@/actions/match';
 import {
@@ -264,6 +266,14 @@ export function CommandPalette() {
             </Item>
             <Item value="save show" onSelect={() => void saveShow()} icon={<Save />}>
               Save Show
+            </Item>
+            <Item
+              value="export show copy folder another computer"
+              onSelect={() => void exportShowFolder()}
+              icon={<FolderOutput />}
+              disabled={phase !== 'off'}
+            >
+              Export Show…
             </Item>
             <Item
               value="add media"

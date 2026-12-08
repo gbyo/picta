@@ -53,6 +53,8 @@ func buildMenu(app *application.App, storage *Storage) *application.Menu {
 	file.Add("Save Team").OnClick(emit("save-team"))
 	file.Add("Save Media Set").OnClick(emit("save-media"))
 	file.AddSeparator()
+	file.Add("Export Show…").OnClick(emit("export-show"))
+	file.AddSeparator()
 	// Closing goes through the controller's unsaved-changes check.
 	file.Add("Close").SetAccelerator("CmdOrCtrl+W").OnClick(func(*application.Context) {
 		if window := app.Window.Current(); window != nil {

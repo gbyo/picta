@@ -79,6 +79,30 @@ Picta writes JSON show documents with `version: 4`. A show references or embeds 
 
 Coordinates are normalized to the full output canvas. Panels may not overlap or extend outside it, IDs must be unique within a Screen, and one to four Panels are supported. Content is a discriminated union: `media` (Media 1), `media2` (Media 2), `score`, `stats` (optionally with `groupId`), or `blank`. A Screen has at most one `media` and one `media2` panel. `cueTargetPanelId` defaults to the `media` panel, or to the `media2` panel when there is no `media` panel.
 
+## Exporting a show
+
+File > Export Show… (also in the show menu and the command palette) copies a show and every file it uses to a new folder, so it can be moved to another computer and opened with Open Show. It exports the show as it is on screen, unsaved edits included, and never changes the original show or its media.
+
+The operator picks a folder; Picta creates a new folder in it named `<show> Export` (`<show> Export 2` if that exists), then:
+
+```text
+<show> Export/
+  <show>.picta
+  Media/       Media 1 items
+  Media 2/     Media 2 items
+  Team/        logo, player photos and intro videos, opener, closer
+  Opponent/    the same, when the opponent is a full team
+```
+
+- The exported `.picta` is a normal v4 file. Linked `.pictaset` and `.pictateam` files are embedded as inline data rather than copied, so the export is one show file plus media with no second document to lose. A linked file that was never loaded (it could not be read when the show was opened) has nothing to embed, stays linked at its original path, and is reported.
+- Every media path in the exported show is written relative to the show file, using the same rules as Save. Nothing in it points outside the export folder.
+- Files keep their names. Two different files with the same name (from different folders, or differing only in case) become `name.png` and `name 2.png`; a file used in several places is copied once. File names are made valid on Windows too (`<>:"/\|?*`, trailing dots and spaces, reserved names like `CON`), whatever computer the export is made on.
+- Only supported media types are copied, and a copy never replaces an existing file. Each file is written beside its destination and renamed into place, so a failed copy leaves no partial file.
+- Files that no longer exist, or could not be copied, are not skipped silently: the result lists them, and the exported show still names them at their place in the export folder, so putting the file there later fixes it.
+- The show file is written last. An export folder without a `.picta` did not finish.
+
+Export is unavailable while output is live, so copying large videos cannot disturb playback. The native side is `native/export.go` (`Exports.Begin` creates the one new folder, `Exports.Copy` copies one media file into it); the planning and path rewriting are `src/core/show-export.ts`.
+
 ## Migration
 
 v1, v2 and v3 files are migrated only in memory; opening never modifies the source and saving writes v4.

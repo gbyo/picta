@@ -36,6 +36,7 @@ import {
   saveShow,
   saveTeam,
 } from './actions/document.js';
+import { exportShowFolder } from './actions/export.js';
 import { addMediaPaths } from './actions/media.js';
 import { newGame } from './actions/match.js';
 import { endCue } from './actions/cues.js';
@@ -150,6 +151,9 @@ export function handleMenu(id: string): void {
       return;
     case 'save-team':
       void saveTeam();
+      return;
+    case 'export-show':
+      void exportShowFolder();
       return;
     case 'new-game':
       void newGame();

@@ -98,6 +98,7 @@ func Run(config Config) error {
 		Services: []application.Service{
 			application.NewService(shell),
 			application.NewService(&Files{}),
+			application.NewService(NewExports()),
 			application.NewService(storage),
 			application.NewService(media),
 			application.NewService(displays),

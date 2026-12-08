@@ -32,6 +32,14 @@ export const notify = {
       duration: 7000,
     });
   },
+  /** A long-running job's progress toast. Only its end is written to the activity log. */
+  working(text: string): { update(text: string): void; finish(): void } {
+    const id = toast.loading(text);
+    return {
+      update: (next) => void toast.loading(next, { id }),
+      finish: () => void toast.dismiss(id),
+    };
+  },
   warning(text: string): void {
     logActivity('warning', text);
     toast.warning(text, { duration: 7000 });

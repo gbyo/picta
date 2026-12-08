@@ -31,6 +31,7 @@ import {
   openShowDocument,
   saveShowDocument,
 } from '@app/show-io.js';
+import { exportShow } from '@app/show-export-io.js';
 import type { Platform } from './types.js';
 
 export type HostParts = Pick<Platform, 'window' | 'events'> &
@@ -70,6 +71,7 @@ export function createNativePlatform(
       saveMediaSet,
       openTeam,
       saveTeam,
+      exportShow,
     },
     dialogs: {
       chooseMedia,

@@ -126,6 +126,8 @@ export interface TestPlatform extends Platform {
     pathsExist: ReturnType<typeof vi.fn>;
     quit: ReturnType<typeof vi.fn>;
     chooseMedia: ReturnType<typeof vi.fn>;
+    reveal: ReturnType<typeof vi.fn>;
+    exportShow: ReturnType<typeof vi.fn>;
   };
   emitMenu(id: string): void;
   emitPresentationKey(key: string): void;
@@ -165,6 +167,14 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     pathsExist: vi.fn(async (paths: string[]) => paths.map(() => true)),
     quit: vi.fn(async () => undefined),
     chooseMedia: vi.fn(async () => [] as string[]),
+    reveal: vi.fn(async () => undefined),
+    exportShow: vi.fn(
+      async () =>
+        ({
+          ok: false,
+          message: 'Not scripted in this test.',
+        }) as Awaited<ReturnType<Platform['files']['exportShow']>>,
+    ),
   };
   const platform: TestPlatform = {
     native: true,
@@ -185,7 +195,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
     files: {
       allowMedia: async () => undefined,
       pathsExist: mocks.pathsExist,
-      reveal: async () => undefined,
+      reveal: mocks.reveal,
       startupFile: async () => null,
       openShow: async () => ({ ok: false, message: 'not in tests' }),
       saveShow: mocks.saveShow,
@@ -193,6 +203,7 @@ export function createTestPlatform(options: PlatformOptions = {}): TestPlatform 
       saveMediaSet: async () => ({ ok: true }),
       openTeam: async () => ({ ok: false, message: 'not in tests' }),
       saveTeam: async () => ({ ok: true }),
+      exportShow: mocks.exportShow,
     },
     dialogs: {
       chooseMedia: mocks.chooseMedia,

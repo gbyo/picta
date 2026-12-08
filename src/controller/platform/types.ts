@@ -35,6 +35,7 @@ import type { Prefs } from '@app/prefs.js';
 import type { RecoverySnapshot } from '@app/recovery.js';
 import type { ResourceOpenResult } from '@app/resource-io.js';
 import type { ShowOpenResult } from '@app/show-io.js';
+import type { ExportOutcome, ExportProgress, ExportRequest } from '@app/show-export-io.js';
 
 export type BeginFailure =
   | 'presentation-not-ready'
@@ -133,6 +134,16 @@ export interface Platform {
     saveMediaSet(path: string, data: MediaSet, style: PathStyle): Promise<SaveResult>;
     openTeam(path: string, style: PathStyle): Promise<ResourceOpenResult<Team>>;
     saveTeam(path: string, data: Team, style: PathStyle): Promise<SaveResult>;
+    /**
+     * Copy the show and everything it uses into a new folder inside
+     * `request.parent`. Never changes the original show or its files.
+     */
+    exportShow(
+      data: ShowDocument,
+      request: ExportRequest,
+      style: PathStyle,
+      onProgress?: (progress: ExportProgress) => void,
+    ): Promise<ExportOutcome>;
   };
   dialogs: {
     chooseMedia(startDirectory: string | null): Promise<string[]>;

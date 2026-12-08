@@ -46,7 +46,7 @@ import { clearRecovery } from './sync.js';
 
 const openOperations = new OperationGeneration();
 
-function rememberDirectory(path: string): void {
+export function rememberDirectory(path: string): void {
   const state = getState();
   const prefs = { ...state.prefs, lastDirectory: dirname(path, state.pathStyle) };
   rt().platform.prefs.write(prefs);

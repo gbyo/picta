@@ -247,6 +247,7 @@ export function createDemoPlatform(): Platform {
       saveMediaSet: async () => ({ ok: false, message: 'Saving needs the desktop app.' }),
       openTeam: async () => ({ ok: false, message: 'Opening files needs the desktop app.' }),
       saveTeam: async () => ({ ok: false, message: 'Saving needs the desktop app.' }),
+      exportShow: async () => ({ ok: false, message: 'Exporting needs the desktop app.' }),
     },
     dialogs: {
       chooseMedia: async () => {
