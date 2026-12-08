@@ -18,15 +18,25 @@ import { Hint } from '@/components/picta/hint';
 import { ScreenRender } from '@/components/picta/screen-render';
 import { cn } from '@/lib/utils';
 import { usePicta, usePictaShallow } from '@/state/store';
-import { mediaPanel } from '@/state/derive';
+import { media2Panel, mediaPanel } from '@/state/derive';
 import {
   useDisplayAspect,
   useMediaSet,
+  useMediaSet2,
+  useProgramMedia2Item,
   useProgramMediaItem,
   useProgramScreen,
   useScreenContent,
 } from '@/hooks';
-import { jumpToMedia, nextMedia, previousMedia, selectScreen } from '@/actions/output';
+import {
+  jumpToMedia,
+  jumpToMedia2,
+  nextMedia,
+  nextMedia2,
+  previousMedia,
+  previousMedia2,
+  selectScreen,
+} from '@/actions/output';
 import { editScreen } from '@/actions/screens';
 import { showMediaNow } from '@/actions/media';
 import { endCue, nextCue, playerLabel, previousCue } from '@/actions/cues';
@@ -76,7 +86,8 @@ function Monitor() {
   const screen = useProgramScreen();
   const aspect = useDisplayAspect();
   const mediaItem = useProgramMediaItem();
-  const content = useScreenContent(screen, mediaItem);
+  const media2Item = useProgramMedia2Item();
+  const content = useScreenContent(screen, mediaItem, media2Item);
   const cue = usePicta((state) =>
     state.output.phase === 'live' ? state.output.cue.state.current : null,
   );
@@ -313,6 +324,135 @@ function MediaStatus() {
   );
 }
 
+/**
+ * What Media 2 is playing, with its own Previous and Next, when the program
+ * Layout has a Media 2 panel. Keyboard shortcuts stay on Media 1.
+ */
+function Media2Status() {
+  const set = useMediaSet2();
+  const style = usePicta((state) => state.pathStyle);
+  const { itemId, since, skipped, phase } = usePictaShallow((state) => ({
+    itemId: state.output.media2.itemId,
+    since: state.output.media2.since,
+    skipped: state.output.skippedMedia2ItemIds,
+    phase: state.output.phase,
+  }));
+  const live = phase === 'live';
+  const skippedSet = useMemo(() => new Set(skipped), [skipped]);
+  const playable = useMemo(
+    () => set.items.filter((item) => !item.missing && !skippedSet.has(item.id)),
+    [set.items, skippedSet],
+  );
+  const current = live
+    ? (set.items.find((item) => item.id === itemId) ?? null)
+    : (playable[0] ?? null);
+  const canStep = live && playable.length > 0;
+  const title = (item: MediaItem) => mediaTitle(item.path, style);
+  return (
+    <section aria-label="Media 2 transport" className="flex min-w-0 shrink items-center gap-1">
+      <span className="shrink-0 rounded-[3px] bg-raised px-1 text-[11px] font-semibold text-fg-muted">
+        M2
+      </span>
+      <Popover>
+        <PopoverTrigger
+          disabled={set.items.length === 0}
+          aria-label="Media 2 rundown"
+          className="relative flex h-8 min-w-0 max-w-48 items-center gap-2 rounded-md px-2 text-[13px] outline-none hover:bg-raised-hover focus-visible:ring-2 focus-visible:ring-accent aria-expanded:bg-raised-hover"
+        >
+          {set.items.length === 0 ? (
+            <span className="text-fg-faint">No Media 2</span>
+          ) : (
+            <>
+              {live && current && (
+                <span className="size-1.5 shrink-0 rounded-full bg-live" aria-hidden />
+              )}
+              <span className="truncate font-medium text-fg" data-slot="media2-current">
+                {current ? title(current) : live ? 'Stopped' : '—'}
+              </span>
+              {live && current?.type === 'image' && since > 0 && (
+                <Remaining since={since} durationMs={mediaDurationSeconds(current, set) * 1000} />
+              )}
+            </>
+          )}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 gap-0 p-1">
+          <ScrollArea className="max-h-72">
+            <ol aria-label="Media 2 rundown" className="flex flex-col">
+              {set.items.map((item, position) => {
+                const isCurrent = live && item.id === itemId;
+                const unavailable = item.missing || skippedSet.has(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      'group flex h-8 items-center gap-2 rounded-[4px] pr-1 pl-2 text-[13px]',
+                      isCurrent ? 'text-fg' : 'text-fg-muted',
+                    )}
+                  >
+                    <span className="w-4 shrink-0 text-right text-[11px] text-fg-faint tabular">
+                      {position + 1}
+                    </span>
+                    <span
+                      className={cn('size-1.5 shrink-0 rounded-full', isCurrent && 'bg-live')}
+                      aria-hidden
+                    />
+                    <span
+                      className={cn(
+                        'min-w-0 flex-1 truncate',
+                        unavailable && 'text-fg-faint line-through',
+                      )}
+                    >
+                      {title(item)}
+                    </span>
+                    {unavailable ? (
+                      <span className="text-[12px] text-danger">
+                        {item.missing ? 'Missing' : "Can't play"}
+                      </span>
+                    ) : live ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+                        disabled={isCurrent}
+                        onClick={() => jumpToMedia2(item.id)}
+                        aria-label={`Go to ${title(item)} in Media 2`}
+                      >
+                        Go to
+                      </Button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </ScrollArea>
+        </PopoverContent>
+      </Popover>
+      <Hint label="Previous in Media 2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Previous in Media 2"
+          disabled={!canStep}
+          onClick={previousMedia2}
+        >
+          <ChevronLeft />
+        </Button>
+      </Hint>
+      <Hint label="Next in Media 2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Next in Media 2"
+          disabled={!canStep}
+          onClick={nextMedia2}
+        >
+          <ChevronRight />
+        </Button>
+      </Hint>
+    </section>
+  );
+}
+
 function CueClock({ since }: { since: number }) {
   const now = useNow(500);
   return <span className="tabular">{formatElapsed(Math.max(0, now - since))}</span>;
@@ -384,6 +524,8 @@ export function ProgramDock() {
   const cueActive = usePicta(
     (state) => state.output.phase === 'live' && state.output.cue.state.active,
   );
+  const screen = useProgramScreen();
+  const hasMedia2 = Boolean(media2Panel(screen));
   return (
     <section
       aria-label="Program dock"
@@ -396,6 +538,12 @@ export function ProgramDock() {
       <LayoutMenu />
       <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
       {cueActive ? <CueStatus /> : <MediaStatus />}
+      {hasMedia2 && (
+        <>
+          <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
+          <Media2Status />
+        </>
+      )}
     </section>
   );
 }

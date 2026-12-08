@@ -9,6 +9,7 @@ import {
   boardGroupFor,
   definitionOf,
   mediaSetOf,
+  mediaSet2Of,
   scoreOf,
   screenById,
 } from './state/derive';
@@ -24,6 +25,21 @@ export function useMediaSet() {
   const data = useShowData();
   const style = usePicta((state) => state.pathStyle);
   return useMemo(() => mediaSetOf(data, style), [data, style]);
+}
+
+/** Media 2's rotation (empty when the show has none). */
+export function useMediaSet2() {
+  const data = useShowData();
+  const style = usePicta((state) => state.pathStyle);
+  return useMemo(() => mediaSet2Of(data, style), [data, style]);
+}
+
+/** The rotation the Media workspace is editing: Media 1 or Media 2. */
+export function useActiveMediaSet() {
+  const pool = usePicta((state) => state.mediaPool);
+  const set1 = useMediaSet();
+  const set2 = useMediaSet2();
+  return pool === 2 ? set2 : set1;
 }
 
 export function useTeam() {
@@ -70,9 +86,14 @@ export function backgroundColor(
 export function useScreenContent(
   screen: Screen,
   mediaItem: MediaItem | null,
-): Pick<ScreenRenderProps, 'score' | 'board' | 'boardGroupName' | 'media' | 'background'> {
+  media2Item: MediaItem | null = null,
+): Pick<
+  ScreenRenderProps,
+  'score' | 'board' | 'boardGroupName' | 'media' | 'media2' | 'background'
+> {
   const data = useShowData();
   const set = useMediaSet();
+  const set2 = useMediaSet2();
   return useMemo(() => {
     const team = data.team?.data;
     return {
@@ -80,9 +101,10 @@ export function useScreenContent(
       board: boardDataFor(data, screen),
       boardGroupName: boardGroupFor(screen, team)?.name,
       media: { item: mediaItem, sizing: set.imageSizing },
+      media2: { item: media2Item, sizing: set2.imageSizing },
       background: backgroundColor(screen, team?.colors),
     };
-  }, [data, screen, mediaItem, set.imageSizing]);
+  }, [data, screen, mediaItem, media2Item, set.imageSizing, set2.imageSizing]);
 }
 
 /** The rotation item on the program now, or the first playable one off air. */
@@ -90,6 +112,17 @@ export function useProgramMediaItem(): MediaItem | null {
   const set = useMediaSet();
   const live = usePicta((state) => state.output.phase === 'live');
   const itemId = usePicta((state) => state.output.media.itemId);
+  return useMemo(() => {
+    if (live) return set.items.find((item) => item.id === itemId) ?? null;
+    return set.items.find((item) => !item.missing) ?? set.items[0] ?? null;
+  }, [set, live, itemId]);
+}
+
+/** Media 2's item on the program now, or its first playable one off air. */
+export function useProgramMedia2Item(): MediaItem | null {
+  const set = useMediaSet2();
+  const live = usePicta((state) => state.output.phase === 'live');
+  const itemId = usePicta((state) => state.output.media2.itemId);
   return useMemo(() => {
     if (live) return set.items.find((item) => item.id === itemId) ?? null;
     return set.items.find((item) => !item.missing) ?? set.items[0] ?? null;

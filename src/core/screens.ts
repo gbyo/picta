@@ -108,15 +108,27 @@ export function screenFromTemplate(
       ];
       break;
   }
+  const cueTarget = defaultCueTarget(panels);
   return {
     id,
     name,
     panels,
     background: { kind: 'black' },
-    ...(panels.some((item) => item.content.kind === 'media')
-      ? { cueTargetPanelId: panels.find((item) => item.content.kind === 'media')!.id }
-      : {}),
+    ...(cueTarget ? { cueTargetPanelId: cueTarget } : {}),
   };
+}
+
+/** True for the content kinds a cue can play in: Media 1 and Media 2. */
+export function isMediaContent(kind: PanelContent['kind']): kind is 'media' | 'media2' {
+  return kind === 'media' || kind === 'media2';
+}
+
+/** The panel a cue targets by default: Media 1 if there is one, otherwise Media 2. */
+export function defaultCueTarget(panels: readonly ScreenPanel[]): string | undefined {
+  return (
+    panels.find((item) => item.content.kind === 'media')?.id ??
+    panels.find((item) => item.content.kind === 'media2')?.id
+  );
 }
 
 /** The Layouts a new show starts with, for both sports. */
@@ -157,6 +169,12 @@ export function defaultScreens(): { screens: Screen[]; defaultScreenId: string }
       template: '65-35-left-right',
       contents: [{ kind: 'media' }, { kind: 'score' }],
     },
+    {
+      id: 'media-1-2',
+      name: 'Media 1 + Media 2',
+      template: 'half-left-right',
+      contents: [{ kind: 'media' }, { kind: 'media2' }],
+    },
   ];
   return {
     screens: definitions.map((entry) =>
@@ -190,14 +208,14 @@ export function resolvePanelRects(
 function parseContent(raw: unknown): PanelContent | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
-  if (!['media', 'score', 'stats', 'blank'].includes(String(value['kind']))) return null;
+  if (!['media', 'media2', 'score', 'stats', 'blank'].includes(String(value['kind']))) return null;
   if (value['kind'] === 'stats') {
     if (value['groupId'] !== undefined && !validText(value['groupId'])) return null;
     return value['groupId'] === undefined
       ? { kind: 'stats' }
       : { kind: 'stats', groupId: String(value['groupId']) };
   }
-  return { kind: value['kind'] as 'media' | 'score' | 'blank' };
+  return { kind: value['kind'] as 'media' | 'media2' | 'score' | 'blank' };
 }
 
 function parseRect(raw: unknown): PanelRect | null {
@@ -450,14 +468,9 @@ export function updatePanelContent(screen: Screen, panelId: string, content: Pan
   next.panels = next.panels.map((item) =>
     item.id === panelId ? { ...item, content: cloneContent(content) } : item,
   );
-  if (content.kind === 'media' && !next.cueTargetPanelId) next.cueTargetPanelId = panelId;
-  if (
-    next.cueTargetPanelId &&
-    !next.panels.some((item) => item.id === next.cueTargetPanelId && item.content.kind === 'media')
-  ) {
-    const replacement = next.panels.find((item) => item.content.kind === 'media')?.id;
-    if (replacement) next.cueTargetPanelId = replacement;
-    else delete next.cueTargetPanelId;
-  }
+  // Media 1 is the preferred cue target; Media 2 is used only without one.
+  const target = defaultCueTarget(next.panels);
+  if (target) next.cueTargetPanelId = target;
+  else delete next.cueTargetPanelId;
   return next;
 }

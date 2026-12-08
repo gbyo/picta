@@ -144,7 +144,11 @@ export interface PanelRect {
 }
 
 export type PanelContent =
-  { kind: 'media' } | { kind: 'score' } | { kind: 'stats'; groupId?: string } | { kind: 'blank' };
+  | { kind: 'media' }
+  | { kind: 'media2' }
+  | { kind: 'score' }
+  | { kind: 'stats'; groupId?: string }
+  | { kind: 'blank' };
 
 export interface ScreenPanel {
   id: string;
@@ -234,6 +238,8 @@ export type OpponentSlot =
 export interface ShowDocument {
   version: 4;
   media: MediaResource;
+  /** The second, independent media rotation ("Media 2"). Optional in the file. */
+  media2?: MediaResource;
   /** The team this show is produced for: roster, statistics and lineups. */
   team?: TeamResource;
   /** The scoreboard side `team` plays on. */

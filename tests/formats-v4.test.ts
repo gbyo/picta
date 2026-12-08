@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultShowDocument,
   parseShow,
+  resolveShowPaths,
   serializeShow,
   inMemoryShowBody,
 } from '../src/core/show-file.js';
@@ -137,5 +138,83 @@ describe('.picta v4', () => {
     const parsed = parseRecoverySnapshot(serializeRecoverySnapshot(snapshot));
     expect(parsed).not.toBeNull();
     expect(parsed?.data.team?.data?.players[0]?.media.photo?.path).toBe('/shows/photos/ana.png');
+  });
+});
+
+describe('.picta v4 Media 2', () => {
+  function withMedia2(): ShowDocument {
+    const media2 = defaultMediaSet('Sponsors B');
+    media2.imageDurationSeconds = 4;
+    media2.transition = 'none';
+    media2.items = [
+      { id: 'b1', type: 'image', path: '/shows/media/b1.png', durationSeconds: 7 },
+      { id: 'b2', type: 'video', path: '/shows/media/b2.mp4' },
+    ];
+    return { ...defaultShowDocument(), media2: { kind: 'inline', data: media2 } };
+  }
+
+  it('round-trips an inline Media 2 with relative paths', () => {
+    const text = serializeShow(withMedia2(), '/shows/g.picta', 'posix');
+    const body = JSON.parse(text);
+    expect(body.version).toBe(4);
+    expect(body.media2.kind).toBe('inline');
+    expect(body.media2.data.items.map((item: { path: string }) => item.path)).toEqual([
+      'media/b1.png',
+      'media/b2.mp4',
+    ]);
+    const parsed = parseShow(text);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const resolved = resolveShowPaths(parsed.value, '/shows/g.picta', 'posix');
+    const set = resolved.media2?.kind === 'inline' ? resolved.media2.data : undefined;
+    expect(set?.name).toBe('Sponsors B');
+    expect(set?.imageDurationSeconds).toBe(4);
+    expect(set?.transition).toBe('none');
+    expect(set?.items.map((item) => [item.id, item.path, item.durationSeconds])).toEqual([
+      ['b1', '/shows/media/b1.png', 7],
+      ['b2', '/shows/media/b2.mp4', undefined],
+    ]);
+    // Media 1 is untouched.
+    expect(resolved.media.kind).toBe('inline');
+  });
+
+  it('links Media 2 to a .pictaset like Media 1', () => {
+    const show: ShowDocument = {
+      ...defaultShowDocument(),
+      media2: { kind: 'file', path: '/shows/sets/b.pictaset' },
+    };
+    const body = JSON.parse(serializeShow(show, '/shows/g.picta', 'posix'));
+    expect(body.media2).toEqual({ kind: 'file', path: 'sets/b.pictaset' });
+    const parsed = parseShow(JSON.stringify(body));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(resolveShowPaths(parsed.value, '/shows/g.picta', 'posix').media2).toEqual({
+      kind: 'file',
+      path: '/shows/sets/b.pictaset',
+    });
+  });
+
+  it('keeps media2 optional and rejects a malformed one', () => {
+    const plain = JSON.parse(serializeShow(defaultShowDocument(), '/shows/g.picta', 'posix'));
+    expect('media2' in plain).toBe(false);
+    const parsed = parseShow(JSON.stringify(plain));
+    expect(parsed.ok && parsed.value.media2).toBe(undefined);
+    plain.media2 = { kind: 'file', path: 'not-a-set.txt' };
+    expect(parseShow(JSON.stringify(plain))).toMatchObject({ ok: false, kind: 'invalid-media' });
+  });
+
+  it('recovers unsaved Media 2 edits, and reads snapshots written before Media 2', () => {
+    const session = newDocumentSession(withMedia2());
+    session.media2Dirty = true;
+    const snapshot = createRecoverySnapshot(session, 1234);
+    const parsed = parseRecoverySnapshot(serializeRecoverySnapshot(snapshot));
+    expect(parsed?.media2Dirty).toBe(true);
+    expect(parsed?.data.media2?.data?.items).toHaveLength(2);
+    const older = JSON.parse(serializeRecoverySnapshot({ ...snapshot, showDirty: true }));
+    delete older.media2FilePath;
+    delete older.media2Dirty;
+    const legacy = parseRecoverySnapshot(JSON.stringify(older));
+    expect(legacy?.media2FilePath).toBeNull();
+    expect(legacy?.media2Dirty).toBe(false);
   });
 });

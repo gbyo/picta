@@ -1,6 +1,6 @@
 # `.picta` show format v4
 
-Picta writes JSON show documents with `version: 4`. A show references or embeds its Media, has a home and an away side, and stores event-only statistics, live group membership, the score, Screens and the default Screen id. (The interface calls Screens "Layouts"; the file keeps the `screens` key.)
+Picta writes JSON show documents with `version: 4`. A show references or embeds its Media (and optionally a second rotation, Media 2), has a home and an away side, and stores event-only statistics, live group membership, the score, Screens and the default Screen id. (The interface calls Screens "Layouts"; the file keeps the `screens` key.)
 
 ```json
 {
@@ -16,6 +16,7 @@ Picta writes JSON show documents with `version: 4`. A show references or embeds 
       "imageDurationSeconds": 10
     }
   },
+  "media2": { "kind": "file", "path": "Sets/Halftime.pictaset" },
   "home": { "kind": "team", "team": { "kind": "file", "path": "Teams/Wildcats.pictateam" } },
   "away": { "kind": "quick", "name": "Eagles", "shortName": "EAG", "color": "#9a1b2f" },
   "event": {
@@ -62,6 +63,10 @@ Picta writes JSON show documents with `version: 4`. A show references or embeds 
 }
 ```
 
+## Media and Media 2
+
+`media` is Media 1, the main rotation. `media2` is optional: a second, independent rotation that plays in a Screen's `media2` panel on its own timing, always muted. Each is a media resource of the same shape: either `{"kind": "inline", "data": <media set>}`, stored inside the show, or `{"kind": "file", "path": "…/Name.pictaset"}`, a link to a reusable media set (see `pictaset-format.md`). Paths are stored relative to the show file where possible. A show without `media2` is still a valid version 4 file; Picta writes the key only when the show has a Media 2.
+
 ## Sides
 
 `home` and `away` are each either a team resource (`{"kind": "team", "team": <inline or file team resource>}`) or a Quick Opponent (`{"kind": "quick", "name", "shortName"?, "color"}`): a name and colour without a roster file. The show's own team, whose roster, statistics and lineups the operator works with, is the home team when home has one, otherwise the away team. A show without any team stores two Quick Opponents. Event statistics may reference players of either team.
@@ -72,7 +77,7 @@ Picta writes JSON show documents with `version: 4`. A show references or embeds 
 
 ## Screens
 
-Coordinates are normalized to the full output canvas. Panels may not overlap or extend outside it, IDs must be unique within a Screen, and one to four Panels are supported. Content is a discriminated union: `media`, `score`, `stats` (optionally with `groupId`), or `blank`.
+Coordinates are normalized to the full output canvas. Panels may not overlap or extend outside it, IDs must be unique within a Screen, and one to four Panels are supported. Content is a discriminated union: `media` (Media 1), `media2` (Media 2), `score`, `stats` (optionally with `groupId`), or `blank`. A Screen has at most one `media` and one `media2` panel. `cueTargetPanelId` defaults to the `media` panel, or to the `media2` panel when there is no `media` panel.
 
 ## Migration
 

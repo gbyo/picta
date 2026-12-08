@@ -69,6 +69,8 @@ Images can use a fixed display time. Videos normally play through to the end.
 
 Media rotations can be saved as reusable `.pictaset` files, so the same sponsor rotation does not have to be rebuilt for every game.
 
+A show can have two independent rotations, **Media 1** and **Media 2**. Switch between them with the toggle at the top of the Media workspace. Each has its own items, image timing and transition, and each can be stored in the show or linked to its own `.pictaset`. Media 2 plays in a Layout's Media 2 panel, always muted. Cues and the keyboard shortcuts stay on Media 1, and the Program dock has separate Previous and Next buttons for Media 2.
+
 Missing or unplayable media is flagged before it becomes an exciting live-production surprise.
 
 ## Teams
@@ -107,12 +109,13 @@ A **Layout** determines what appears where on the table.
 
 Panels can contain:
 
-- media
+- Media 1
+- Media 2
 - score
 - statistics
 - blank space
 
-Picta supports split layouts such as **Score + Ads**, as well as full-screen media and scoring layouts.
+Picta supports split layouts such as **Score + Ads** and **Media 1 + Media 2** (two rotations side by side, each on its own timing), as well as full-screen media and scoring layouts.
 
 The output adapts to the scorer's table's actual aspect ratio, including the extremely wide resolutions these things tend to use.
 

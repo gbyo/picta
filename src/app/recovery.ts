@@ -13,6 +13,9 @@ export interface RecoverySnapshot {
   data: ShowDocument;
   mediaFilePath: string | null;
   mediaDirty: boolean;
+  /** Absent in snapshots written before Media 2 existed. */
+  media2FilePath?: string | null;
+  media2Dirty?: boolean;
   teamFilePath: string | null;
   teamDirty: boolean;
   showDirty: boolean;
@@ -33,6 +36,8 @@ export function createRecoverySnapshot(
     data: session.show.data as ShowDocument,
     mediaFilePath: session.mediaFilePath,
     mediaDirty: session.mediaDirty,
+    media2FilePath: session.media2FilePath ?? null,
+    media2Dirty: session.media2Dirty ?? false,
     teamFilePath: session.teamFilePath,
     teamDirty: session.teamDirty,
     showDirty: session.show.dirty,
@@ -40,7 +45,9 @@ export function createRecoverySnapshot(
 }
 
 export function hasUnsavedWork(snapshot: RecoverySnapshot): boolean {
-  return snapshot.showDirty || snapshot.mediaDirty || snapshot.teamDirty;
+  return (
+    snapshot.showDirty || snapshot.mediaDirty || snapshot.media2Dirty === true || snapshot.teamDirty
+  );
 }
 
 export function serializeRecoverySnapshot(snapshot: RecoverySnapshot): string {
@@ -83,8 +90,20 @@ export function parseRecoverySnapshot(raw: unknown): RecoverySnapshot | null {
   const showFilePath = optionalPath(value['showFilePath'], 'picta');
   const mediaFilePath = optionalPath(value['mediaFilePath'], 'pictaset');
   const teamFilePath = optionalPath(value['teamFilePath'], 'pictateam');
-  if (showFilePath === undefined || mediaFilePath === undefined || teamFilePath === undefined)
+  // Older snapshots have no Media 2 fields: no linked set, nothing unsaved.
+  const media2FilePath =
+    value['media2FilePath'] === undefined
+      ? null
+      : optionalPath(value['media2FilePath'], 'pictaset');
+  if (
+    showFilePath === undefined ||
+    mediaFilePath === undefined ||
+    media2FilePath === undefined ||
+    teamFilePath === undefined
+  )
     return null;
+  const media2Dirty = value['media2Dirty'] ?? false;
+  if (typeof media2Dirty !== 'boolean') return null;
   if (typeof value['mediaDirty'] !== 'boolean') return null;
   if (typeof value['teamDirty'] !== 'boolean') return null;
   if (typeof value['showDirty'] !== 'boolean') return null;
@@ -96,6 +115,11 @@ export function parseRecoverySnapshot(raw: unknown): RecoverySnapshot | null {
   if (parsed.value.media.kind === 'file') {
     if (mediaFilePath !== parsed.value.media.path) return null;
   } else if (mediaFilePath !== null) {
+    return null;
+  }
+  if (parsed.value.media2?.kind === 'file') {
+    if (media2FilePath !== parsed.value.media2.path) return null;
+  } else if (media2FilePath !== null) {
     return null;
   }
   if (parsed.value.team?.kind === 'file') {
@@ -110,6 +134,8 @@ export function parseRecoverySnapshot(raw: unknown): RecoverySnapshot | null {
     data: parsed.value,
     mediaFilePath,
     mediaDirty: value['mediaDirty'],
+    media2FilePath,
+    media2Dirty,
     teamFilePath,
     teamDirty: value['teamDirty'],
     showDirty: value['showDirty'],

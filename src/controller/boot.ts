@@ -53,6 +53,13 @@ export function outputHandlers(): OutputHandlers {
           media: { itemId: item?.id ?? null, position, total, since: Date.now() },
         },
       })),
+    onMedia2Position: (position, total, item) =>
+      setState((state) => ({
+        output: {
+          ...state.output,
+          media2: { itemId: item?.id ?? null, position, total, since: Date.now() },
+        },
+      })),
     onStage: (stage) =>
       setState((state) =>
         state.output.phase === 'preparing' ? { output: { ...state.output, stage } } : {},
@@ -207,7 +214,9 @@ export function describeDrop(paths: readonly string[]): string | null {
   const media = paths.filter(isSupportedMediaPath).length;
   if (media === 0) return null;
   if (getState().output.phase !== 'off') return 'The rotation is locked while ON AIR';
-  return `Add ${media} file${media === 1 ? '' : 's'} to the media rotation`;
+  const target =
+    getState().mode === 'media' && getState().mediaPool === 2 ? 'Media 2' : 'the media rotation';
+  return `Add ${media} file${media === 1 ? '' : 's'} to ${target}`;
 }
 
 export function handleFileDrag(event: FileDragEvent): void {
@@ -224,13 +233,20 @@ export function handleFileDrag(event: FileDragEvent): void {
   const team = paths.find((path) => /\.pictateam$/i.test(path));
   if (show) void openShow(show);
   else if (set) {
+    // A set dropped while the Media workspace shows Media 2 links Media 2.
+    const pool = getState().mode === 'media' ? getState().mediaPool : 1;
     setMode('media');
-    void openMediaSet(set);
+    void openMediaSet(set, pool);
   } else if (team) {
     setMode('roster');
     void openTeam(team);
   } else if (paths.some(isSupportedMediaPath)) {
-    if (getState().mode !== 'media') setMode('media');
+    // From another workspace, files go to Media 1; in the Media workspace they
+    // go to the rotation it shows.
+    if (getState().mode !== 'media') {
+      setMode('media');
+      setState({ mediaPool: 1 });
+    }
     void addMediaPaths(paths);
   } else if (paths.length > 0) notify.warning('Picta plays PNG, JPEG, WebP, MP4 and WebM files.');
 }

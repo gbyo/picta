@@ -46,8 +46,8 @@ import { MediaThumb } from '@/components/picta/media-thumb';
 import { EmptyState } from '@/components/picta/section';
 import { SortableArea, useSortableItem } from '@/components/picta/sortable';
 import { cn } from '@/lib/utils';
-import { usePicta, getState } from '@/state/store';
-import { useMediaSet } from '@/hooks';
+import { usePicta, getState, type MediaPool } from '@/state/store';
+import { useActiveMediaSet } from '@/hooks';
 import {
   chooseAndAddMedia,
   clearMedia,
@@ -59,6 +59,7 @@ import {
   selectMedia,
   setItemDuration,
   setMediaDefaults,
+  setMediaPool,
   showMediaNow,
 } from '@/actions/media';
 import {
@@ -112,11 +113,37 @@ function DurationField({
   );
 }
 
-function SetMenu({ set, locked }: { set: MediaSet; locked: boolean }) {
-  const filePath = usePicta((state) => state.doc.mediaFilePath);
-  const dirty = usePicta((state) => state.doc.mediaDirty);
+/** Which rotation the workspace edits: Media 1 or Media 2. */
+function PoolToggle({ pool }: { pool: MediaPool }) {
+  return (
+    <ToggleGroup
+      aria-label="Rotation"
+      value={[String(pool)]}
+      onValueChange={(value) => {
+        const next = value[0];
+        if (next === '1' || next === '2') setMediaPool(next === '2' ? 2 : 1);
+      }}
+    >
+      <Hint label="The main rotation. Cues and sound play here.">
+        <ToggleGroupItem value="1">Media 1</ToggleGroupItem>
+      </Hint>
+      <Hint label="A second rotation for a Media 2 panel, with its own timing. Always muted.">
+        <ToggleGroupItem value="2">Media 2</ToggleGroupItem>
+      </Hint>
+    </ToggleGroup>
+  );
+}
+
+function SetMenu({ set, locked, pool }: { set: MediaSet; locked: boolean; pool: MediaPool }) {
+  const filePath = usePicta((state) =>
+    pool === 2 ? state.doc.media2FilePath : state.doc.mediaFilePath,
+  );
+  const dirty = usePicta((state) => (pool === 2 ? state.doc.media2Dirty : state.doc.mediaDirty));
   const style = usePicta((state) => state.pathStyle);
-  const linked = usePicta((state) => state.doc.show.data.media.kind === 'file');
+  const linked = usePicta(
+    (state) =>
+      (pool === 2 ? state.doc.show.data.media2?.kind : state.doc.show.data.media.kind) === 'file',
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -141,31 +168,34 @@ function SetMenu({ set, locked }: { set: MediaSet; locked: boolean }) {
             ? 'This rotation is a reusable .pictaset file.'
             : 'This rotation is stored inside the show. Save it as a .pictaset to reuse it.'}
         </DropdownMenuLabel>
-        <DropdownMenuItem disabled={locked} onClick={() => void newMediaSet()}>
+        <DropdownMenuItem disabled={locked} onClick={() => void newMediaSet(pool)}>
           <FilePlus2 />
           New Empty Rotation
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={locked} onClick={() => void openMediaSet()}>
+        <DropdownMenuItem disabled={locked} onClick={() => void openMediaSet(undefined, pool)}>
           <FolderOpen />
           Open Media Set…
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void saveMedia()}>
+        <DropdownMenuItem onClick={() => void saveMedia(false, pool)}>
           <Save />
           {linked ? 'Save Media Set' : 'Save as Media Set…'}
         </DropdownMenuItem>
         {linked && (
-          <DropdownMenuItem onClick={() => void saveMedia(true)}>
+          <DropdownMenuItem onClick={() => void saveMedia(true, pool)}>
             <Save />
             Save Media Set As…
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem disabled={!filePath} onClick={() => void reveal('media')}>
+        <DropdownMenuItem
+          disabled={!filePath}
+          onClick={() => void reveal(pool === 2 ? 'media2' : 'media')}
+        >
           <FolderSearch />
           Reveal Media Set File
         </DropdownMenuItem>
         {linked && (
-          <DropdownMenuItem disabled={locked} onClick={embedMediaSet}>
+          <DropdownMenuItem disabled={locked} onClick={() => embedMediaSet(pool)}>
             <Link2Off />
             Store in Show Instead
           </DropdownMenuItem>
@@ -472,10 +502,13 @@ function Inspector({
 
 /** Build the rotation: what plays, in what order, for how long. */
 export function MediaWorkspace() {
-  const set = useMediaSet();
+  const set = useActiveMediaSet();
+  const pool = usePicta((state) => state.mediaPool);
   const phase = usePicta((state) => state.output.phase);
   const selectedIds = usePicta((state) => state.selectedMediaIds);
-  const preflight = usePicta((state) => state.preflight.result);
+  const preflight = usePicta((state) =>
+    pool === 2 ? state.preflight.result2 : state.preflight.result,
+  );
   const locked = phase !== 'off';
   const live = phase === 'live';
   const failures = useMemo(
@@ -525,7 +558,8 @@ export function MediaWorkspace() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2">
-        <SetMenu set={set} locked={locked} />
+        <PoolToggle pool={pool} />
+        <SetMenu set={set} locked={locked} pool={pool} />
         <span className="text-[11.5px] text-fg-faint tabular">
           {set.items.length} item{set.items.length === 1 ? '' : 's'}
           {missing > 0 && <span className="text-danger"> · {missing} missing</span>}
@@ -604,7 +638,7 @@ export function MediaWorkspace() {
             <EmptyState
               className="h-full min-h-80"
               icon={<Clapperboard />}
-              title="Build the media rotation"
+              title={pool === 2 ? 'Build Media 2' : 'Build the media rotation'}
               actions={
                 <Button
                   variant="primary"
@@ -616,6 +650,9 @@ export function MediaWorkspace() {
                 </Button>
               }
             >
+              {pool === 2
+                ? 'Media 2 plays in a Layout’s Media 2 panel, next to Media 1, on its own timing. '
+                : ''}
               Drop PNG, JPEG, WebP, MP4 or WebM files anywhere on this window, or add them from
               disk. Files stay where they are; Picta never copies them.
             </EmptyState>
@@ -623,7 +660,7 @@ export function MediaWorkspace() {
             <SortableArea ids={ids} onMove={moveMediaById} layout="grid" disabled={locked}>
               <div
                 role="list"
-                aria-label="Media rotation"
+                aria-label={pool === 2 ? 'Media 2 rotation' : 'Media rotation'}
                 data-owns-arrows
                 onKeyDown={onGridKey}
                 className="grid gap-2.5 p-3"
