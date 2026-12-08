@@ -31,6 +31,20 @@ export function mediaSetOf(data: ShowDocument, style: PathStyle = 'posix'): Medi
   );
 }
 
+/** Media 2's rotation; an empty one when the show has none yet. */
+export function mediaSet2Of(data: ShowDocument, style: PathStyle = 'posix'): MediaSet {
+  const resource = data.media2;
+  return (
+    resource?.data ??
+    defaultMediaSet(resource?.kind === 'file' ? basename(resource.path, style) : 'Media 2')
+  );
+}
+
+/** The rotation of one pool. */
+export function poolSetOf(data: ShowDocument, pool: 1 | 2, style: PathStyle = 'posix'): MediaSet {
+  return pool === 2 ? mediaSet2Of(data, style) : mediaSetOf(data, style);
+}
+
 export function teamOf(data: ShowDocument): Team | undefined {
   return data.team?.data;
 }
@@ -61,6 +75,10 @@ export function programScreen(state: Pick<PictaState, 'doc' | 'armedScreenId' | 
 
 export function mediaPanel(screen: Screen): ScreenPanel | undefined {
   return screen.panels.find((panel) => panel.content.kind === 'media');
+}
+
+export function media2Panel(screen: Screen): ScreenPanel | undefined {
+  return screen.panels.find((panel) => panel.content.kind === 'media2');
 }
 
 export function statsPanel(screen: Screen): ScreenPanel | undefined {
@@ -170,10 +188,16 @@ export function dirtyNames(doc: DocumentState, style: PathStyle): string[] {
   const showName = doc.show.filePath ? basename(doc.show.filePath, style) : 'Untitled.picta';
   // Inline media and teams are written as part of the show file.
   const inlineDirty =
-    (doc.mediaDirty && !doc.mediaFilePath) || (doc.teamDirty && !doc.teamFilePath);
+    (doc.mediaDirty && !doc.mediaFilePath) ||
+    (doc.media2Dirty && !doc.media2FilePath) ||
+    (doc.teamDirty && !doc.teamFilePath);
   const names: string[] = [];
   if (doc.show.dirty || inlineDirty) names.push(showName);
   if (doc.mediaDirty && doc.mediaFilePath) names.push(basename(doc.mediaFilePath, style));
+  if (doc.media2Dirty && doc.media2FilePath) {
+    const name = basename(doc.media2FilePath, style);
+    if (!names.includes(name)) names.push(name);
+  }
   if (doc.teamDirty && doc.teamFilePath) names.push(basename(doc.teamFilePath, style));
   return names;
 }
@@ -185,7 +209,7 @@ export function showTitle(doc: DocumentState, style: PathStyle): string {
 }
 
 export function anyDirty(doc: DocumentState): boolean {
-  return doc.show.dirty || doc.mediaDirty || doc.teamDirty;
+  return doc.show.dirty || doc.mediaDirty || doc.media2Dirty || doc.teamDirty;
 }
 
 export function selectedDisplay(
@@ -201,7 +225,7 @@ export function displayDescription(display: DisplayInfo): string {
 export type ReadinessLevel = 'ok' | 'warn' | 'block' | 'info';
 
 export interface ReadinessItem {
-  id: 'display' | 'media' | 'team' | 'screen' | 'lineup';
+  id: 'display' | 'media' | 'media2' | 'team' | 'screen' | 'lineup';
   level: ReadinessLevel;
   label: string;
   detail: string;
@@ -283,6 +307,37 @@ export function readiness(state: ReadinessInputs): ReadinessItem[] {
       label: `${media.items.length} media item${media.items.length === 1 ? '' : 's'}`,
       detail: state.preflight.result ? 'Checked and playable.' : 'Checked when output starts.',
     });
+  }
+
+  if (media2Panel(screen)) {
+    const media2 = mediaSet2Of(data, state.pathStyle);
+    const missing2 = media2.items.filter((item) => item.missing).length;
+    const result2 = state.preflight.result2;
+    const failed2 = result2?.total === media2.items.length ? result2.failed.length : 0;
+    const playable2 = media2.items.length - missing2 - failed2;
+    // Media 2 never blocks Go Live: when it cannot play, only its panel stays black.
+    items.push(
+      media2.items.length === 0
+        ? {
+            id: 'media2',
+            level: 'warn',
+            label: 'No Media 2',
+            detail: 'The Media 2 panel will be black.',
+          }
+        : missing2 + failed2 > 0
+          ? {
+              id: 'media2',
+              level: 'warn',
+              label: `${playable2} of ${media2.items.length} Media 2 playable`,
+              detail: `${missing2 ? `${missing2} missing` : ''}${missing2 && failed2 ? ' · ' : ''}${failed2 ? `${failed2} can't play` : ''}. ${playable2 > 0 ? 'They will be skipped.' : 'The Media 2 panel will be black.'}`,
+            }
+          : {
+              id: 'media2',
+              level: 'ok',
+              label: `${media2.items.length} Media 2 item${media2.items.length === 1 ? '' : 's'}`,
+              detail: result2 ? 'Checked and playable.' : 'Checked when output starts.',
+            },
+    );
   }
 
   const usesStats = Boolean(statsPanel(screen));

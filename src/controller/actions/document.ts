@@ -34,12 +34,12 @@ import {
   anyDirty,
   defaultLiveGroup,
   dirtyNames,
-  mediaSetOf,
   opponentScoreSide,
+  poolSetOf,
   scoreOf,
   teamOf,
 } from '../state/derive.js';
-import { getState, setState, type DocumentState } from '../state/store.js';
+import { getState, setState, type DocumentState, type MediaPool } from '../state/store.js';
 import { invalidatePreflight, stopOutput } from './output.js';
 import { notify } from './notify.js';
 import { clearRecovery } from './sync.js';
@@ -76,6 +76,7 @@ function adopt(doc: DocumentState): void {
   // media. Opening a show grants this too; recovery and New must as well.
   const paths = [
     ...(data.media.data?.items ?? []).filter((item) => !item.missing).map((item) => item.path),
+    ...(data.media2?.data?.items ?? []).filter((item) => !item.missing).map((item) => item.path),
     ...(team ? teamMediaRefs(team) : []).filter((ref) => !ref.missing).map((ref) => ref.path),
   ];
   if (paths.length > 0)
@@ -127,6 +128,10 @@ export async function saveShow(asNew = false): Promise<boolean> {
         s.doc.show.data.media.kind === 'inline' && s.doc.show.data === data
           ? false
           : s.doc.mediaDirty,
+      media2Dirty:
+        s.doc.show.data.media2?.kind !== 'file' && s.doc.show.data === data
+          ? false
+          : s.doc.media2Dirty,
       teamDirty:
         s.doc.show.data.team?.kind !== 'file' && s.doc.show.data === data ? false : s.doc.teamDirty,
     },
@@ -136,13 +141,18 @@ export async function saveShow(asNew = false): Promise<boolean> {
   return true;
 }
 
-export async function saveMedia(asNew = false): Promise<boolean> {
+/**
+ * Save one pool's rotation as a `.pictaset` and link the pool to it. Media 1
+ * and Media 2 each have their own linked file (or none).
+ */
+export async function saveMedia(asNew = false, pool: MediaPool = 1): Promise<boolean> {
   const { platform } = rt();
   const state = getState();
   const style = state.pathStyle;
-  const data = mediaSetOf(state.doc.show.data, style);
+  const data = poolSetOf(state.doc.show.data, pool, style);
+  const currentPath = pool === 2 ? state.doc.media2FilePath : state.doc.mediaFilePath;
   const outcome = await runSaveTransaction(
-    state.doc.mediaFilePath,
+    currentPath,
     asNew,
     () =>
       platform.dialogs.chooseMediaSetToSave(
@@ -160,18 +170,23 @@ export async function saveMedia(asNew = false): Promise<boolean> {
     return false;
   }
   setState((s) => {
-    const wasLinked =
-      s.doc.show.data.media.kind === 'file' && s.doc.show.data.media.path === outcome.path;
+    const resource = pool === 2 ? s.doc.show.data.media2 : s.doc.show.data.media;
+    const wasLinked = resource?.kind === 'file' && resource.path === outcome.path;
     // Edits made while the dialog or write was in progress stay, and stay unsaved.
-    const latest = mediaSetOf(s.doc.show.data, style);
+    const latest = poolSetOf(s.doc.show.data, pool, style);
+    const linked = { kind: 'file' as const, path: outcome.path, data: latest };
     return {
       doc: {
         ...s.doc,
-        mediaFilePath: outcome.path,
-        mediaDirty: latest !== data,
+        ...(pool === 2
+          ? { media2FilePath: outcome.path, media2Dirty: latest !== data }
+          : { mediaFilePath: outcome.path, mediaDirty: latest !== data }),
         show: {
           ...s.doc.show,
-          data: { ...s.doc.show.data, media: { kind: 'file', path: outcome.path, data: latest } },
+          data:
+            pool === 2
+              ? { ...s.doc.show.data, media2: linked }
+              : { ...s.doc.show.data, media: linked },
           dirty: s.doc.show.dirty || !wasLinked,
         },
       },
@@ -237,35 +252,50 @@ export async function ensureSaved(reason: string): Promise<boolean> {
   if (choice === 'discard') return true;
   if (getState().doc.mediaDirty && getState().doc.mediaFilePath && !(await saveMedia()))
     return false;
+  if (getState().doc.media2Dirty && getState().doc.media2FilePath && !(await saveMedia(false, 2)))
+    return false;
   if (getState().doc.teamDirty && getState().doc.teamFilePath && !(await saveTeam())) return false;
   const doc = getState().doc;
   const showNeedsSave =
     doc.show.dirty ||
     (doc.mediaDirty && !doc.mediaFilePath) ||
+    (doc.media2Dirty && !doc.media2FilePath) ||
     (doc.teamDirty && !doc.teamFilePath);
   if (showNeedsSave && !(await saveShow())) return false;
   return true;
 }
 
 /** Replacing a linked resource offers to save that resource first. */
-async function ensureResourceSaved(kind: 'media' | 'team'): Promise<boolean> {
+async function ensureResourceSaved(kind: 'media' | 'media2' | 'team'): Promise<boolean> {
   const state = getState();
-  const dirty = kind === 'media' ? state.doc.mediaDirty : state.doc.teamDirty;
+  const dirty =
+    kind === 'media'
+      ? state.doc.mediaDirty
+      : kind === 'media2'
+        ? state.doc.media2Dirty
+        : state.doc.teamDirty;
   if (!dirty) return true;
-  const path = kind === 'media' ? state.doc.mediaFilePath : state.doc.teamFilePath;
+  const path =
+    kind === 'media'
+      ? state.doc.mediaFilePath
+      : kind === 'media2'
+        ? state.doc.media2FilePath
+        : state.doc.teamFilePath;
   const choice = await ask.saveChanges(
     [
       path
         ? basename(path, state.pathStyle)
         : kind === 'media'
           ? 'Media (in show)'
-          : 'Team (in show)',
+          : kind === 'media2'
+            ? 'Media 2 (in show)'
+            : 'Team (in show)',
     ],
-    kind === 'media' ? 'replacing the media set' : 'replacing the team',
+    kind === 'team' ? 'replacing the team' : 'replacing the media set',
   );
   if (choice === 'cancel') return false;
   if (choice === 'discard') return true;
-  return kind === 'media' ? saveMedia() : saveTeam();
+  return kind === 'media' ? saveMedia() : kind === 'media2' ? saveMedia(false, 2) : saveTeam();
 }
 
 // ---------------------------------------------------------------------------
@@ -281,6 +311,8 @@ export async function newShow(): Promise<void> {
     show: { filePath: null, data: defaultShowDocument(), dirty: false },
     mediaFilePath: null,
     mediaDirty: false,
+    media2FilePath: null,
+    media2Dirty: false,
     teamFilePath: null,
     teamDirty: false,
   });
@@ -337,16 +369,23 @@ export async function openShow(path?: string): Promise<void> {
 // Media sets
 // ---------------------------------------------------------------------------
 
-export async function newMediaSet(): Promise<void> {
+const poolResource = (pool: MediaPool) => (pool === 2 ? 'media2' : 'media');
+
+/** Start an empty rotation stored in the show, for Media 1 or Media 2. */
+export async function newMediaSet(pool: MediaPool = 1): Promise<void> {
   const operation = openOperations.start();
   if (getState().output.phase !== 'off') return;
-  if (!(await ensureResourceSaved('media'))) return;
+  if (!(await ensureResourceSaved(poolResource(pool)))) return;
   if (!openOperations.isCurrent(operation)) return;
-  setState((s) => ({ doc: inlineMediaSession(toSession(s.doc), defaultMediaSet('Media')) }));
+  setState((s) => ({
+    doc: inlineMediaSession(s.doc, defaultMediaSet(pool === 2 ? 'Media 2' : 'Media'), pool),
+    ...(s.mediaPool === pool ? { selectedMediaIds: [] } : {}),
+  }));
   invalidatePreflight();
 }
 
-export async function openMediaSet(path?: string): Promise<void> {
+/** Link Media 1 or Media 2 to a `.pictaset`. */
+export async function openMediaSet(path?: string, pool: MediaPool = 1): Promise<void> {
   const { platform } = rt();
   if (getState().output.phase !== 'off') {
     notify.warning('Stop output before replacing the media rotation.');
@@ -355,7 +394,7 @@ export async function openMediaSet(path?: string): Promise<void> {
   const outcome = await runLatestOpen(
     openOperations,
     async () => {
-      if (!(await ensureResourceSaved('media'))) return null;
+      if (!(await ensureResourceSaved(poolResource(pool)))) return null;
       const target =
         path ?? (await platform.dialogs.chooseMediaSetToOpen(getState().prefs.lastDirectory));
       if (!target) return null;
@@ -364,7 +403,7 @@ export async function openMediaSet(path?: string): Promise<void> {
     (result) => result.ok,
     (result) => {
       if (!result.ok || getState().output.phase !== 'off') return;
-      const next = replaceMediaInSession(toSession(getState().doc), result);
+      const next = replaceMediaInSession(getState().doc, result, pool);
       setState({ doc: { ...next, show: { ...next.show, dirty: true } }, selectedMediaIds: [] });
       invalidatePreflight();
     },
@@ -386,12 +425,17 @@ export async function openMediaSet(path?: string): Promise<void> {
 }
 
 /** Stop using a linked `.pictaset` and keep its items inside the show instead. */
-export function embedMediaSet(): void {
+export function embedMediaSet(pool: MediaPool = 1): void {
   const state = getState();
-  if (state.doc.show.data.media.kind !== 'file') return;
-  const data: MediaSet = mediaSetOf(state.doc.show.data, state.pathStyle);
-  setState((s) => ({ doc: inlineMediaSession(toSession(s.doc), data) }));
-  notify.info('The media rotation is now stored in the show.');
+  const resource = pool === 2 ? state.doc.show.data.media2 : state.doc.show.data.media;
+  if (resource?.kind !== 'file') return;
+  const data: MediaSet = poolSetOf(state.doc.show.data, pool, state.pathStyle);
+  setState((s) => ({ doc: inlineMediaSession(s.doc, data, pool) }));
+  notify.info(
+    pool === 2
+      ? 'Media 2 is now stored in the show.'
+      : 'The media rotation is now stored in the show.',
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -492,10 +536,16 @@ export async function openTeam(path?: string): Promise<void> {
     );
 }
 
-export async function reveal(kind: 'show' | 'media' | 'team'): Promise<void> {
+export async function reveal(kind: 'show' | 'media' | 'media2' | 'team'): Promise<void> {
   const doc = getState().doc;
   const path =
-    kind === 'show' ? doc.show.filePath : kind === 'media' ? doc.mediaFilePath : doc.teamFilePath;
+    kind === 'show'
+      ? doc.show.filePath
+      : kind === 'media'
+        ? doc.mediaFilePath
+        : kind === 'media2'
+          ? doc.media2FilePath
+          : doc.teamFilePath;
   if (!path) {
     notify.info('Save it first to reveal it on disk.');
     return;
@@ -524,6 +574,8 @@ export function applyRecovery(snapshot: RecoverySnapshot): void {
     show: { filePath: snapshot.showFilePath, data: snapshot.data, dirty: snapshot.showDirty },
     mediaFilePath: snapshot.mediaFilePath,
     mediaDirty: snapshot.mediaDirty,
+    media2FilePath: snapshot.media2FilePath ?? null,
+    media2Dirty: snapshot.media2Dirty ?? false,
     teamFilePath: snapshot.teamFilePath,
     teamDirty: snapshot.teamDirty,
   });
@@ -539,6 +591,8 @@ export async function offerRecovery(): Promise<boolean> {
       show: { filePath: snapshot.showFilePath, data: snapshot.data, dirty: snapshot.showDirty },
       mediaFilePath: snapshot.mediaFilePath,
       mediaDirty: snapshot.mediaDirty,
+      media2FilePath: snapshot.media2FilePath ?? null,
+      media2Dirty: snapshot.media2Dirty ?? false,
       teamFilePath: snapshot.teamFilePath,
       teamDirty: snapshot.teamDirty,
     },

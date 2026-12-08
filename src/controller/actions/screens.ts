@@ -186,12 +186,13 @@ export function applyTemplate(screenId: string, template: Template): void {
   const contents: PanelContent[] = [];
   for (let index = 0; index < count; index += 1)
     contents.push(existing[index] ?? contentFor(defaults[index] ?? 'blank'));
-  // Keep at most one media panel: the rotation plays in exactly one place.
-  let sawMedia = false;
+  // Keep at most one Media 1 and one Media 2 panel: each rotation plays in
+  // exactly one place.
+  const seen = new Set<PanelContent['kind']>();
   const unique = contents.map((content) => {
-    if (content.kind !== 'media') return content;
-    if (sawMedia) return { kind: 'blank' } as PanelContent;
-    sawMedia = true;
+    if (content.kind !== 'media' && content.kind !== 'media2') return content;
+    if (seen.has(content.kind)) return { kind: 'blank' } as PanelContent;
+    seen.add(content.kind);
     return content;
   });
   const next = screenFromTemplate(template, screen.name, screen.id, unique);
@@ -200,8 +201,9 @@ export function applyTemplate(screenId: string, template: Template): void {
 }
 
 /**
- * Assign content to a panel. Only one panel per Screen may show the rotation,
- * so choosing Media for a second panel swaps the two panels' content.
+ * Assign content to a panel. Only one panel per Screen may show each rotation,
+ * so choosing Media 1 (or Media 2) for a second panel swaps the two panels'
+ * content.
  */
 export function setPanelContent(
   screenId: string,
@@ -212,10 +214,8 @@ export function setPanelContent(
   const panel = screen?.panels.find((item) => item.id === panelId);
   if (!screen || !panel || panel.content.kind === kind) return;
   let next = screen;
-  if (kind === 'media') {
-    const other = screen.panels.find(
-      (item) => item.id !== panelId && item.content.kind === 'media',
-    );
+  if (kind === 'media' || kind === 'media2') {
+    const other = screen.panels.find((item) => item.id !== panelId && item.content.kind === kind);
     if (other) next = updatePanelContent(next, other.id, panel.content);
   }
   next = updatePanelContent(next, panelId, contentFor(kind));

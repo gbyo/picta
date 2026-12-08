@@ -24,7 +24,7 @@ src/controller/   The React controller.
 
 Components read narrow slices of the store and call actions. Actions change state and talk to the platform. They never push to the output directly for live data: `actions/sync.ts` subscribes to the store and sends the live display exactly what changed (score, stats board, theme, Screen). The same subscription keeps the window title honest and writes crash recovery.
 
-The output state machine (`src/app/output-controller.ts`) is unchanged in its guarantees: staged, token-correlated startup; session/panel/media/cue tokens; shared media panels preserved across Screen switches. The controller adds an explicit operator-level phase (`off`, `preparing` with a named stage, `live`, `stopping`) and a failure record that stays visible until dismissed.
+The output state machine (`src/app/output-controller.ts`) is unchanged in its guarantees: staged, token-correlated startup; session/panel/media/cue tokens; shared media panels preserved across Screen switches. Media 1 and Media 2 are two independent rotations inside it, each with its own playback machine, timers and token range (Media 2 starts at 500,000,000, cues at 1,000,000). A cue holds only the rotations it covers. The controller adds an explicit operator-level phase (`off`, `preparing` with a named stage, `live`, `stopping`) and a failure record that stays visible until dismissed.
 
 Native listeners and the output are created once in `boot()`, outside React, so Strict Mode double-mounting cannot duplicate them. `boot()` returns a disposer used by hot reload and tests.
 

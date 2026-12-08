@@ -16,6 +16,7 @@ import { ask } from '../state/dialogs.js';
 import {
   armedScreen,
   boardDataFor,
+  media2Panel,
   mediaPanel,
   outputThemeFor,
   programScreen,
@@ -30,7 +31,7 @@ import {
   type OutputFailure,
   type PrepareStage,
 } from '../state/store.js';
-import { currentMediaSet } from './edit.js';
+import { currentMediaSet, currentMediaSet2 } from './edit.js';
 import { notify } from './notify.js';
 import { markScreenApplied } from './sync.js';
 
@@ -41,7 +42,12 @@ function setStage(stage: PrepareStage): void {
 function fail(title: string, detail: string): void {
   const failure: OutputFailure = { title, detail, at: Date.now() };
   setState((state) => ({
-    output: { ...initialOutputState(), failure, media: state.output.media },
+    output: {
+      ...initialOutputState(),
+      failure,
+      media: state.output.media,
+      media2: state.output.media2,
+    },
     manual: null,
   }));
   notify.error(title, detail);
@@ -78,15 +84,20 @@ const BEGIN_FAILURES: Record<string, { title: string; detail: string }> = {
   },
 };
 
+/** Check both rotations. Each result is cached by its own item count. */
 export async function refreshPreflight(): Promise<void> {
   const { platform } = rt();
   const revision = getState().preflight.revision;
   setState((state) => ({ preflight: { ...state.preflight, running: true } }));
   const set = currentMediaSet();
+  const set2 = currentMediaSet2();
   try {
     const result = await platform.preflight.check(set.items);
+    const result2 = set2.items.length > 0 ? await platform.preflight.check(set2.items) : null;
     if (getState().preflight.revision !== revision) return;
-    setState((state) => ({ preflight: { ...state.preflight, result, running: false } }));
+    setState((state) => ({
+      preflight: { ...state.preflight, result, result2, running: false },
+    }));
   } catch {
     setState((state) => ({ preflight: { ...state.preflight, running: false } }));
   }
@@ -100,7 +111,12 @@ export function invalidatePreflight(paths?: readonly string[]): void {
     // No runtime yet (early startup); nothing is cached.
   }
   setState((state) => ({
-    preflight: { result: null, running: false, revision: state.preflight.revision + 1 },
+    preflight: {
+      result: null,
+      result2: null,
+      running: false,
+      revision: state.preflight.revision + 1,
+    },
   }));
 }
 
@@ -154,19 +170,28 @@ export async function goLive(): Promise<boolean> {
 
     setStage('checking-media');
     const set = currentMediaSet();
-    let preflight = getState().preflight.result;
-    if (!preflight || preflight.total !== set.items.length) {
+    const set2 = currentMediaSet2();
+    const fresh = (result: { total: number } | null, total: number) =>
+      total === 0 || result?.total === total;
+    if (
+      !fresh(getState().preflight.result, set.items.length) ||
+      !fresh(getState().preflight.result2, set2.items.length)
+    ) {
       await refreshPreflight();
       if (stale()) return false;
-      preflight = getState().preflight.result;
     }
+    const preflight = getState().preflight.result;
+    const preflight2 = getState().preflight.result2;
     const failedIds = new Set(preflight?.failed.map((failure) => failure.id) ?? []);
-    const outputSet: MediaSet = {
-      ...set,
-      // A failed item is skipped for this run but stays in the rotation with
-      // its diagnostic, so the operator can repair it later.
-      items: set.items.map((item) => (failedIds.has(item.id) ? { ...item, missing: true } : item)),
-    };
+    const failedIds2 = new Set(preflight2?.failed.map((failure) => failure.id) ?? []);
+    // A failed item is skipped for this run but stays in the rotation with
+    // its diagnostic, so the operator can repair it later.
+    const skipFailed = (source: MediaSet, failed: Set<string>): MediaSet => ({
+      ...source,
+      items: source.items.map((item) => (failed.has(item.id) ? { ...item, missing: true } : item)),
+    });
+    const outputSet = skipFailed(set, failedIds);
+    const outputSet2 = skipFailed(set2, failedIds2);
 
     setStage('opening-window');
     output.resetReady();
@@ -193,6 +218,7 @@ export async function goLive(): Promise<boolean> {
         imageSizing: outputSet.imageSizing,
         layout: { type: 'zone', id: 'legacy', role: 'program' },
         screen,
+        media2: outputSet2,
       },
       boardDataFor(data, screen),
       scoreOf(data),
@@ -222,6 +248,7 @@ export async function goLive(): Promise<boolean> {
     // that changed since begin() was called.
     const liveScreen = armedScreen(getState());
     const skipped = set.items.filter((item) => failedIds.has(item.id) || item.missing);
+    const skipped2 = set2.items.filter((item) => failedIds2.has(item.id) || item.missing);
     setState((s) => ({
       output: {
         ...s.output,
@@ -231,6 +258,7 @@ export async function goLive(): Promise<boolean> {
         startedAt: Date.now(),
         failure: null,
         skippedItemIds: skipped.map((item) => item.id),
+        skippedMedia2ItemIds: skipped2.map((item) => item.id),
       },
       armedScreenId: liveScreen.id,
     }));
@@ -279,7 +307,7 @@ export async function stopOutput(): Promise<void> {
   output.stop('user', false);
   await platform.presentation.close().catch(() => undefined);
   setState((s) => ({
-    output: { ...initialOutputState(), media: s.output.media },
+    output: { ...initialOutputState(), media: s.output.media, media2: s.output.media2 },
     manual: null,
     // Keep the Screen that was on air armed, unless another show replaced
     // this one while the window was closing.
@@ -336,7 +364,9 @@ export function selectScreen(screenId: string): void {
     // panel goes away; keep the session itself.
     setState((s) => ({ output: { ...s.output, liveScreenId: screenId }, armedScreenId: screenId }));
     if (!mediaPanel(screen) && state.output.media.total > 0)
-      notify.info(`${screen.name} has no media panel. The rotation is paused.`);
+      notify.info(`${screen.name} has no Media 1 panel. Media 1 is paused.`);
+    if (!media2Panel(screen) && state.output.media2.total > 0)
+      notify.info(`${screen.name} has no Media 2 panel. Media 2 is paused.`);
     return;
   }
   setState({ armedScreenId: screenId });
@@ -355,6 +385,21 @@ export function previousMedia(): void {
 export function jumpToMedia(itemId: string): void {
   if (getState().output.phase !== 'live') return;
   rt().output.jumpTo(itemId);
+}
+
+export function nextMedia2(): void {
+  if (getState().output.phase !== 'live') return;
+  rt().output.next(2);
+}
+
+export function previousMedia2(): void {
+  if (getState().output.phase !== 'live') return;
+  rt().output.previous(2);
+}
+
+export function jumpToMedia2(itemId: string): void {
+  if (getState().output.phase !== 'live') return;
+  rt().output.jumpTo(itemId, 2);
 }
 
 // ---------------------------------------------------------------------------

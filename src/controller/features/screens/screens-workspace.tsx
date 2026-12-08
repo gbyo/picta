@@ -50,7 +50,13 @@ import { SortableArea, useSortableItem } from '@/components/picta/sortable';
 import { cn } from '@/lib/utils';
 import { usePicta, usePictaShallow } from '@/state/store';
 import { boardGroupFor, panelPlace } from '@/state/derive';
-import { useDisplayAspect, useProgramMediaItem, useScreenContent, useTeam } from '@/hooks';
+import {
+  useDisplayAspect,
+  useProgramMedia2Item,
+  useProgramMediaItem,
+  useScreenContent,
+  useTeam,
+} from '@/hooks';
 import { selectScreen } from '@/actions/output';
 import { toggleSafeArea } from '@/actions/ui';
 import {
@@ -242,9 +248,10 @@ function Inspector({ screen }: { screen: Screen }) {
     screen.panels.findIndex((panel) => panel.id === selectedPanelId),
   );
   const panel = screen.panels[panelIndex]!;
-  const hasOtherMedia = screen.panels.some(
-    (item) => item.id !== panel.id && item.content.kind === 'media',
-  );
+  const hasOther = (kind: PanelContent['kind']) =>
+    screen.panels.some((item) => item.id !== panel.id && item.content.kind === kind);
+  const hasMedia1 = screen.panels.some((item) => item.content.kind === 'media');
+  const hasMedia2 = screen.panels.some((item) => item.content.kind === 'media2');
   const backgrounds: { kind: ShowBackground['kind']; label: string; color: string }[] = [
     { kind: 'black', label: 'Black', color: '#000000' },
     { kind: 'primary', label: 'Team primary', color: team?.colors.primary ?? '#111111' },
@@ -305,8 +312,8 @@ function Inspector({ screen }: { screen: Screen }) {
               <Hint
                 key={kind}
                 label={
-                  kind === 'media' && hasOtherMedia && !active
-                    ? 'Moves the rotation here from the other panel'
+                  (kind === 'media' || kind === 'media2') && hasOther(kind) && !active
+                    ? `Moves ${meta.label} here from the other panel`
                     : meta.hint
                 }
               >
@@ -360,12 +367,19 @@ function Inspector({ screen }: { screen: Screen }) {
           ))}
         {panel.content.kind === 'media' && (
           <p className="text-[11.5px] leading-snug text-fg-faint">
-            The media rotation plays here, and player cues appear here.
+            Media 1 plays here, and player cues appear here.
           </p>
         )}
-        {!screen.panels.some((item) => item.content.kind === 'media') && (
+        {panel.content.kind === 'media2' && (
           <p className="text-[11.5px] leading-snug text-fg-faint">
-            No media panel: the rotation pauses on this Layout and cues cover the full display.
+            Media 2 plays here, muted, with its own items and timing.
+            {hasMedia1 ? '' : ' Player cues appear here because there is no Media 1 panel.'}
+          </p>
+        )}
+        {!hasMedia1 && (
+          <p className="text-[11.5px] leading-snug text-fg-faint">
+            No Media 1 panel: Media 1 pauses on this Layout
+            {hasMedia2 ? '.' : ' and cues cover the full display.'}
           </p>
         )}
       </section>
@@ -441,7 +455,8 @@ function Inspector({ screen }: { screen: Screen }) {
 function Canvas({ screen }: { screen: Screen }) {
   const aspect = useDisplayAspect();
   const mediaItem = useProgramMediaItem();
-  const content = useScreenContent(screen, mediaItem);
+  const media2Item = useProgramMedia2Item();
+  const content = useScreenContent(screen, mediaItem, media2Item);
   const selectedPanelId = usePicta((state) => state.selectedPanelId);
   const safe = usePicta((state) => state.showSafeArea);
   const live = usePicta(

@@ -95,6 +95,8 @@ describe('crash recovery', () => {
       show: { filePath: null, data: show, dirty: true },
       mediaFilePath: null,
       mediaDirty: false,
+      media2FilePath: null,
+      media2Dirty: false,
       teamFilePath: null,
       teamDirty: false,
     });
@@ -112,6 +114,8 @@ describe('crash recovery', () => {
       show: { filePath: null, data: sampleShow(), dirty: true },
       mediaFilePath: null,
       mediaDirty: false,
+      media2FilePath: null,
+      media2Dirty: false,
       teamFilePath: null,
       teamDirty: false,
     });

@@ -18,15 +18,16 @@ import { defaultScore, scoreForSport } from '@core/score.js';
 import { teamReadOnlyReason } from '@core/team-file.js';
 import { pruneStatLog } from '@core/stat-log.js';
 import { getState, setState } from '../state/store.js';
-import { mediaSetOf } from '../state/derive.js';
+import { mediaSetOf, mediaSet2Of } from '../state/derive.js';
 import { notify } from './notify.js';
 
-type Touch = 'show' | 'media' | 'team';
+type Touch = 'show' | 'media' | 'media2' | 'team';
 
 function dirtyFlags(data: ShowDocument, touched: readonly Touch[]) {
   const state = getState().doc;
   let showDirty = state.show.dirty;
   let mediaDirty = state.mediaDirty;
+  let media2Dirty = state.media2Dirty;
   let teamDirty = state.teamDirty;
   for (const kind of touched) {
     if (kind === 'show') showDirty = true;
@@ -34,12 +35,16 @@ function dirtyFlags(data: ShowDocument, touched: readonly Touch[]) {
       mediaDirty = true;
       if (data.media.kind === 'inline') showDirty = true;
     }
+    if (kind === 'media2') {
+      media2Dirty = true;
+      if (data.media2?.kind !== 'file') showDirty = true;
+    }
     if (kind === 'team') {
       teamDirty = true;
       if (data.team?.kind !== 'file') showDirty = true;
     }
   }
-  return { showDirty, mediaDirty, teamDirty };
+  return { showDirty, mediaDirty, media2Dirty, teamDirty };
 }
 
 export function commitShowData(data: ShowDocument, touched: readonly Touch[]): void {
@@ -49,6 +54,7 @@ export function commitShowData(data: ShowDocument, touched: readonly Touch[]): v
       ...state.doc,
       show: { ...state.doc.show, data, dirty: flags.showDirty },
       mediaDirty: flags.mediaDirty,
+      media2Dirty: flags.media2Dirty,
       teamDirty: flags.teamDirty,
     },
   }));
@@ -80,6 +86,32 @@ export function setMediaSet(set: MediaSet): void {
 export function currentMediaSet(): MediaSet {
   const state = getState();
   return mediaSetOf(state.doc.show.data, state.pathStyle);
+}
+
+/** Replace Media 2's items and settings, creating it inside the show if needed. */
+export function setMediaSet2(set: MediaSet): void {
+  updateShow(
+    (data) => ({
+      ...data,
+      media2: data.media2 ? { ...data.media2, data: set } : { kind: 'inline', data: set },
+    }),
+    ['media2'],
+  );
+}
+
+export function currentMediaSet2(): MediaSet {
+  const state = getState();
+  return mediaSet2Of(state.doc.show.data, state.pathStyle);
+}
+
+/** The rotation of one pool. */
+export function currentPoolSet(pool: 1 | 2): MediaSet {
+  return pool === 2 ? currentMediaSet2() : currentMediaSet();
+}
+
+export function setPoolSet(pool: 1 | 2, set: MediaSet): void {
+  if (pool === 2) setMediaSet2(set);
+  else setMediaSet(set);
 }
 
 /** Keep event state and Screens consistent with an edited team. */

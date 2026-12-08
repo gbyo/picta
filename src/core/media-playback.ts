@@ -33,8 +33,13 @@ export class MediaPlaybackMachine {
   #token = 0;
   #pendingToken: number | null = null;
 
-  constructor(set: MediaSet) {
+  /**
+   * `tokenBase` keeps two machines' request tokens apart (and apart from cue
+   * tokens) when they share one renderer: Media 2 starts at 500,000,000.
+   */
+  constructor(set: MediaSet, tokenBase = 0) {
     this.#set = set;
+    this.#token = tokenBase;
   }
 
   get state(): MediaPlaybackState {

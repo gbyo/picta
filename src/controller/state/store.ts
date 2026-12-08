@@ -48,9 +48,15 @@ export interface DocumentState {
   show: { filePath: string | null; data: ShowDocument; dirty: boolean };
   mediaFilePath: string | null;
   mediaDirty: boolean;
+  /** Media 2's linked `.pictaset`, or null when its items are stored in the show. */
+  media2FilePath: string | null;
+  media2Dirty: boolean;
   teamFilePath: string | null;
   teamDirty: boolean;
 }
+
+/** Media 1 or Media 2. */
+export type MediaPool = 1 | 2;
 
 export interface MediaNow {
   itemId: string | null;
@@ -75,9 +81,13 @@ export interface OutputState {
   startedAt: number | null;
   failure: OutputFailure | null;
   media: MediaNow;
+  /** Media 2's rotation, played in a Screen's `media2` panel. */
+  media2: MediaNow;
   cue: CueNow;
   /** Rotation items preflight excluded from the current run. */
   skippedItemIds: string[];
+  /** Media 2 items preflight excluded from the current run. */
+  skippedMedia2ItemIds: string[];
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';
@@ -114,9 +124,17 @@ export interface PictaState {
   /** The Screen that Go Live will start with (and the switcher's selection off air). */
   armedScreenId: string;
   manual: ManualGroupSession | null;
-  preflight: { result: MediaPreflightResult | null; running: boolean; revision: number };
+  /** `result` checks Media 1 and `result2` Media 2; each is cached by its item count. */
+  preflight: {
+    result: MediaPreflightResult | null;
+    result2: MediaPreflightResult | null;
+    running: boolean;
+    revision: number;
+  };
 
   mode: Mode;
+  /** The rotation the Media workspace is editing. */
+  mediaPool: MediaPool;
   consoleTab: 'stats' | 'cues';
   statsGroupId: string | null;
   selectedMediaIds: string[];
@@ -156,8 +174,10 @@ export function initialOutputState(): OutputState {
     startedAt: null,
     failure: null,
     media: { itemId: null, position: 0, total: 0, since: 0 },
+    media2: { itemId: null, position: 0, total: 0, since: 0 },
     cue: { state: idleCue, context: null, since: 0 },
     skippedItemIds: [],
+    skippedMedia2ItemIds: [],
   };
 }
 
@@ -166,6 +186,8 @@ export function documentFor(data: ShowDocument = defaultShowDocument()): Documen
     show: { filePath: null, data, dirty: false },
     mediaFilePath: data.media.kind === 'file' ? data.media.path : null,
     mediaDirty: false,
+    media2FilePath: data.media2?.kind === 'file' ? data.media2.path : null,
+    media2Dirty: false,
     teamFilePath: data.team?.kind === 'file' ? data.team.path : null,
     teamDirty: false,
   };
@@ -190,8 +212,9 @@ export function initialState(): PictaState {
     output: initialOutputState(),
     armedScreenId: doc.show.data.defaultScreenId,
     manual: null,
-    preflight: { result: null, running: false, revision: 0 },
+    preflight: { result: null, result2: null, running: false, revision: 0 },
     mode: 'console',
+    mediaPool: 1,
     consoleTab: 'stats',
     statsGroupId: null,
     selectedMediaIds: [],

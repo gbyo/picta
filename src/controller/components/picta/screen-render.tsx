@@ -167,6 +167,8 @@ export interface ScreenRenderProps {
   board: BoardData;
   boardGroupName?: string | undefined;
   media: MediaPreview;
+  /** Media 2's item, drawn in `media2` panels. */
+  media2?: MediaPreview;
   background: string;
   cue?: Cue | null;
   cuePanelId?: string | undefined;
@@ -189,6 +191,7 @@ export function ScreenRender({
   board,
   boardGroupName,
   media,
+  media2,
   background,
   cue,
   cuePanelId,
@@ -212,6 +215,9 @@ export function ScreenRender({
         const body = (
           <>
             {panel.content.kind === 'media' && <MediaView media={media} />}
+            {panel.content.kind === 'media2' && (
+              <MediaView media={media2 ?? { item: null, sizing: 'fit' }} />
+            )}
             {panel.content.kind === 'score' && <ScoreboardView score={score} />}
             {panel.content.kind === 'stats' && (
               <BoardView board={board} {...(boardGroupName ? { groupName: boardGroupName } : {})} />

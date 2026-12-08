@@ -94,6 +94,10 @@ async function hydrateLinkedResources(show: ShowDocument, style: PathStyle): Pro
     const loaded = await openMediaSet(next.media.path, style);
     if (loaded.ok) next = { ...next, media: { ...next.media, data: loaded.data } };
   }
+  if (next.media2?.kind === 'file' && !next.media2.data) {
+    const loaded = await openMediaSet(next.media2.path, style);
+    if (loaded.ok) next = { ...next, media2: { ...next.media2, data: loaded.data } };
+  }
   if (next.team?.kind === 'file' && !next.team.data) {
     const loaded = await openTeam(next.team.path, style);
     if (loaded.ok) next = { ...next, team: { ...next.team, data: loaded.data } };
@@ -153,14 +157,20 @@ export async function openShowDocument(
     if (eventReferenceError) return { ok: false, message: eventReferenceError };
     const screenReferenceCheck = validateScreens(data.screens, data.defaultScreenId);
     if (!screenReferenceCheck.ok) return { ok: false, message: screenReferenceCheck.message };
-    data = { ...data, media: await refreshMedia(data.media) };
-    const missing =
-      data.media.kind === 'inline'
-        ? data.media.data.items.filter((item) => item.missing).length
-        : (data.media.data?.items.filter((item) => item.missing).length ?? 0);
+    data = {
+      ...data,
+      media: await refreshMedia(data.media),
+      ...(data.media2 ? { media2: await refreshMedia(data.media2) } : {}),
+    };
+    const missingIn = (resource: MediaResource | undefined) =>
+      resource?.data?.items.filter((item) => item.missing).length ?? 0;
+    const missing = missingIn(data.media) + missingIn(data.media2);
     const missingResources = [
       ...(data.media.kind === 'file' && !data.media.data
         ? [{ kind: 'media-set' as const, path: data.media.path }]
+        : []),
+      ...(data.media2?.kind === 'file' && !data.media2.data
+        ? [{ kind: 'media-set' as const, path: data.media2.path }]
         : []),
       ...(data.team?.kind === 'file' && !data.team.data
         ? [{ kind: 'team' as const, path: data.team.path }]
